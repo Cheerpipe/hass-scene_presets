@@ -33,6 +33,12 @@ export interface DynamicScene {
     turn_on_off_lights?: boolean;
   };
 }
+/** A scene that is on, as the sensor of the integration tells it. */
+export interface ActiveScene {
+  preset_id: string;
+  dynamic: boolean;
+  lights: string[];
+}
 export interface HassEntity {
   entity_id: string;
   state: string;

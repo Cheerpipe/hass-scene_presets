@@ -41,8 +41,8 @@ color temperature if it encounters a light that only features tunable white capa
 To get to know what is possible, I'd recommend opening up the UI first and playing around for a bit.<br/>
 For that, simply open the Home Assistant sidebar, navigate to "Scene Presets", select your lights and then click on a preset tile to apply it.
 
-The UI will remember your favorite presets, your last selected targets and the last state of your tunables in your browser's local storage.<br/>
-This means that it is persistent but not synced across devices.
+Your favorite presets are stored in Home Assistant, so every browser and user has the same ones. Favorites that a browser had before are added to them the first time.<br/>
+The last selected targets are remembered by your browser.
 
 The tunables section allows you to further customize how the preset should be applied.<br/>
 In normal mode, you have the following options:
@@ -65,10 +65,30 @@ Furthermore, you should know that<br/>
 - a dynamic scene will automatically stop once you turn off all lights it was active on.
 - a dynamic scene will be stopped if a second one is started that would also interact with a light that is already part of the first one.
 - if you turn off parts of the lights that are part of a dynamic scene, they will not be turned back on by it.
+- a light that loses its power or network takes the scene again as soon as it is back.
+- a dynamic scene that you stop leaves its colors, so its preset stays as the active scene until you change them.
 - dynamic scenes can put a lot of strain on your zigbee network if you pick many lights and very short intervals.
 - dynamic scenes may suffer from different lights having different command delays. Picking a longer transition time helps to mask that.
 - dynamic scenes do not survive a restart of home assistant. This is intentional.
 - dynamic scenes will on first iteration always use a transition of 0.5s and no smart shuffle for instant results and to make sure to get all colors of the selected preset into the rotation.
+
+### Dashboard card
+
+`custom:scene-presets-card` is part of the integration and needs no installation or resource of its own.
+It has a visual editor. See [its page](./card/README.md) for examples and options.
+
+### Active scene
+
+`sensor.scene_presets_active_scene` tells which presets are on now, both dynamic scenes and presets that were applied once.
+Its `scenes` attribute has, for each one, `preset_id`, `name`, `dynamic` and `lights`.
+
+A preset that was applied once is forgotten when its lights are turned off, when more than half of them take other colors,
+or when Home Assistant restarts. Changing only the brightness keeps it.
+
+### Groups
+
+Light groups, including the ones of [Relative Light Group](https://github.com/Cheerpipe/ha-relative-light-group), are replaced by their members, so each one gets its own color.
+A group that hides its members is used as a single light.
 
 ### Service usage
 
@@ -89,6 +109,12 @@ Preset IDs can be found in the overview here: [assets](./custom_components/scene
 If you're a developer, you can also add your own presets by creating a json file.<br/>
 Check the [docs page on that](./docs/Custom%20Presets.md) for more info.
 
+
+## Development
+
+- Panel: `npm install` and `npm run build` in the root.
+- Card: `npm install`, `npm test` and `npm run build` in [card](./card).
+- Integration: `pytest`, with `pytest-homeassistant-custom-component` installed.
 
 ## Docs
 

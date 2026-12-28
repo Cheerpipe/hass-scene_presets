@@ -18,6 +18,7 @@ async def apply_preset(
     brightness_override=None,
     turn_on_off_lights=False
 ):
+    """Returns the lights it was applied to."""
     preset_data = None
     for preset in PRESET_DATA.get("presets", []):
         if preset.get("id") == preset_id:
@@ -31,12 +32,19 @@ async def apply_preset(
 
     preset_colors = [(light["x"], light["y"]) for light in preset_data["lights"]]
 
+    # A light that does not answer would only waste a color
+    light_entity_ids = [
+        x for x in light_entity_ids
+        if (state := hass.states.get(x)) and state.state != "unavailable"
+    ]
+
     randomized_colors = None
     if shuffle:
         randomized_colors = get_randomized_colors(preset_colors, len(light_entity_ids))
         random.shuffle(light_entity_ids) # While this _should_ be redundant, the result somehow feels better with it in place
 
     tasks = []
+    applied = []
 
     for index, entity_id in enumerate(light_entity_ids):
         light_params = {
@@ -84,5 +92,9 @@ async def apply_preset(
             blocking=False,
         )
         tasks.append(task)
+        applied.append(entity_id)
 
     await asyncio.gather(*tasks)
+
+    return applied
+

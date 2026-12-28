@@ -46,9 +46,12 @@ export const styles = css`
   .sel svg { position: absolute; right: 10px; pointer-events: none; }
   .sel option { color: var(--tx); background: var(--card-background-color); }
 
-  .fan { display: flex; gap: 6px; height: 200px; overflow-x: auto; overflow-y: hidden; overscroll-behavior-x: contain; border-radius: 12px; }
-  .it { position: relative; flex: 0 0 44px; height: 200px; border-radius: 12px; overflow: hidden; background: var(--sf); transition: flex-basis 0.34s cubic-bezier(0.2, 0, 0, 1); }
-  .it.on { flex-basis: 164px; }
+  .fan { --closed: 44px; --open: 164px; --name: 20px; display: flex; gap: 6px; height: 200px; overflow-x: auto; overflow-y: hidden; overscroll-behavior-x: contain; border-radius: 12px; }
+  .it { position: relative; flex: 0 0 var(--closed); height: 200px; border-radius: 12px; overflow: hidden; background: var(--sf); }
+  .it.on { flex-basis: var(--open); }
+  .sec { flex: 0 0 var(--name); height: 200px; display: flex; align-items: center; justify-content: flex-end; writing-mode: vertical-rl; transform: rotate(180deg); font-size: 12px; line-height: var(--name); font-weight: 500; color: var(--tx2); gap: 8px; }
+  .sec::before { content: ""; order: 1; flex: 1; width: 1px; min-height: 12px; background: var(--ln); }
+  .sec span { max-height: 160px; }
   .it::after { content: ""; position: absolute; inset: 0; border-radius: inherit; box-shadow: inset 0 0 0 1px var(--sf2); pointer-events: none; }
   .strip { display: flex; flex-direction: column; width: 100%; height: 100%; }
   .strip:focus-visible { outline-offset: -3px; border-radius: 12px; }
@@ -56,7 +59,7 @@ export const styles = css`
   .pal > span { flex: 1 1 0; }
   .vn { flex: 1; min-height: 0; display: flex; align-items: center; justify-content: center; writing-mode: vertical-rl; transform: rotate(180deg); font-weight: 500; font-size: 13px; line-height: 15px; padding: 8px 0; }
   .vn span { max-height: 100%; }
-  .panel { position: absolute; inset: 0; width: 164px; animation: in 0.3s both; }
+  .panel { position: absolute; inset: 0; width: var(--open); animation: in 0.3s both; }
   .panel img { display: block; width: 100%; height: 130px; object-fit: cover; }
   .panel .t { padding: 9px 12px 0; }
   .panel b { display: block; font-size: 15px; font-weight: 500; }
@@ -121,9 +124,7 @@ export const styles = css`
   .seg button[aria-pressed="true"] { background: var(--up); box-shadow: 0 1px 3px rgba(0, 0, 0, 0.28); }
 
   @container (min-width: 480px) {
-    .it { flex-basis: 46px; }
-    .it.on { flex-basis: 226px; }
-    .panel { width: 226px; }
+    .fan { --closed: 46px; --open: 226px; }
   }
   @media (prefers-reduced-motion: reduce) {
     *, *::before, *::after { transition: none !important; animation: none !important; }

@@ -1,4 +1,4 @@
-from .const import NAME, DOMAIN, PANEL_URL
+from .const import NAME, DOMAIN, PANEL_URL, CARD_URL
 from .file_utils import VERSION, PRESET_DATA, BASE_PATH
 from homeassistant.components.http import HomeAssistantView, StaticPathConfig
 from homeassistant.components.frontend import async_remove_panel, async_register_built_in_panel
@@ -25,6 +25,7 @@ class ScenePresetDataView(HomeAssistantView):
 async def async_setup_view(hass):
     static_paths = [
         StaticPathConfig(PANEL_URL, hass.config.path(f'{BASE_PATH}/frontend/scene_presets_panel.js'), True),
+        StaticPathConfig(CARD_URL, hass.config.path(f'{BASE_PATH}/frontend/scene_presets_card.js'), True),
         StaticPathConfig(f'/assets/{DOMAIN}/iconset.js', hass.config.path(f'{BASE_PATH}/res/iconset.js'), True)
     ]
     
@@ -34,6 +35,8 @@ async def async_setup_view(hass):
 
     hass.http.register_view(ScenePresetDataView)
     add_extra_js_url(hass, f"/assets/{DOMAIN}/iconset.js?{VERSION}")
+    # The dashboard card needs no resource of its own
+    add_extra_js_url(hass, f"{CARD_URL}?{VERSION}")
 
     async_register_built_in_panel(
         hass,

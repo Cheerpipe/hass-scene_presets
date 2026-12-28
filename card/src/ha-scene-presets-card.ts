@@ -10,11 +10,12 @@ import { EDITOR } from "./editor.ts";
 import { context, KINDS, plainText, preload, sameIds, validate, type Context, type Part } from "./config.ts";
 import { localize } from "./localize.ts";
 import { copyText, inPopup, limitPicker, loadEditor, loadPicker } from "./native.ts";
-import { DEFAULTS, ENTITIES, SENSOR, Settings, type Setting } from "./settings.ts";
-import { ASSETS, loadPresets, loadScenes, readFavorites, readLast, writeFavorites, writeLast, type Last } from "./store.ts";
+import { ACTIVE, DEFAULTS, ENTITIES, SENSOR, Settings, type Setting } from "./settings.ts";
+import { ASSETS, changeFavorites, loadFavorites, loadPresets, loadScenes, readFavorites, readLast, writeFavorites, writeLast, type Last } from "./store.ts";
+import { measure, nearest, reading, shift, toEntries, type Entry, type Sizes, type Strip } from "./strip.ts";
 import { styles } from "./styles.ts";
 import { answers, isEmpty, KEYS, list, resolve, toggleLight } from "./targets.ts";
-import type { CardConfig, DynamicScene, HassEntity, HomeAssistant, Preset, PresetData, Target, TargetIds } from "./types.ts";
+import type { ActiveScene, CardConfig, DynamicScene, HassEntity, HomeAssistant, Preset, PresetData, Target, TargetIds } from "./types.ts";
 
 declare const __VERSION__: string;
 
@@ -32,7 +33,9 @@ const content = (c: CardConfig | undefined): string =>
 const accent = (c: string | undefined): string =>
   !c ? "" : /^[a-z-]+$/.test(c) ? `var(--${c}-color, ${c})` : c;
 const FAVORITES = "favorites";
-const WATCHED = [SENSOR, ...Object.values(ENTITIES)];
+/** What is seen of the preset before the one that is on. */
+const PEEK = 24;
+const WATCHED = [SENSOR, ACTIVE, ...Object.values(ENTITIES)];
 
 const icon = (path: string): TemplateResult =>
   html`<svg viewBox="0 0 24 24" aria-hidden="true"><path d=${path}></path></svg>`;
@@ -106,6 +109,13 @@ class ScenePresetsCard extends LitElement {
   private scopeCache?: { refs: unknown[]; ids: Set<string> };
   private filterCache?: { ids: Set<string> | undefined; out: string; filter: (s: HassEntity) => boolean };
   private shownActive?: string;
+
+  private entries: Entry[] = [];
+  private strip?: Strip;
+  private fan?: HTMLElement;
+  /** The card is moving the line of presets. */
+  private steering = false;
+  private steerTimer?: ReturnType<typeof setTimeout>;
 
   // ---- Home Assistant
   setConfig(config: CardConfig): void {
@@ -224,8 +234,9 @@ class ScenePresetsCard extends LitElement {
       this.requestUpdate();
     });
     try {
-      const [data, scenes, last] = await Promise.all([loadPresets(hass), loadScenes(hass), readLast(hass, this.key)]);
+      const [data, scenes, last, favorites] = await Promise.all([loadPresets(hass), loadScenes(hass), readLast(hass, this.key), loadFavorites(hass)]);
       if (session !== this.session) return;
+      this.favorites = favorites;
       this.data = data;
       this.scenes = scenes;
       this.last = last;
@@ -327,6 +338,8 @@ class ScenePresetsCard extends LitElement {
     if (!states.length || !this.data) return undefined;
     const last = this.last;
     if (last && Date.now() < last.until) return last.preset;
+    const applied = this.appliedTo(ids);
+    if (applied) return applied;
     const colors: [number, number][] = [];
     let white = 0;
     let sum = 0;
@@ -343,6 +356,15 @@ class ScenePresetsCard extends LitElement {
     if (before && !white && belongs(colors, before, 0.022) === 1) return before.id;
     const seen = white ? undefined : matchPreset(colors, sum / states.length, this.data.presets);
     return seen ?? (fits >= 0.7 ? before!.id : undefined);
+  }
+
+  /** The integration remembers it, until the lights are turned off or take other colors. */
+  private appliedTo(ids: string[]): string | undefined {
+    const scenes: ActiveScene[] = this._hass!.states[ACTIVE]?.attributes.scenes ?? [];
+    const lit = ids.filter(this.isOn);
+    const of = (s: ActiveScene) => lit.filter((id) => s.lights.includes(id)).length;
+    const best = scenes.filter((s) => !s.dynamic).sort((a, b) => of(b) - of(a))[0];
+    return best && of(best) >= lit.length / 2 ? best.preset_id : undefined;
   }
 
   private value<T extends number | boolean>(key: Setting): T {
@@ -412,18 +434,101 @@ class ScenePresetsCard extends LitElement {
   protected override updated(_changed: PropertyValues): void {
     const picker = this.renderRoot.querySelector("ha-target-picker");
     if (picker && this.context.search.length < KINDS.length) limitPicker(picker, () => this.context.search);
-    if (this.browsing || !this.data || this.shownActive === (this.active?.id ?? "")) return;
-    const first = this.shownActive === undefined;
-    this.shownActive = this.active?.id ?? "";
-    const fan = this.renderRoot.querySelector<HTMLElement>(".fan");
-    const item = fan?.querySelector<HTMLElement>(".it.on");
-    if (!fan || !item) return;
-    const go = () => {
-      const left = fan.scrollLeft + item.getBoundingClientRect().left - fan.getBoundingClientRect().left - 56;
-      fan.scrollTo({ left: Math.max(0, left), behavior: first || calm() ? "instant" : "smooth" });
-    };
-    if (first) go();
-    else setTimeout(go, calm() ? 0 : 200);
+    this.arrange();
+  }
+
+  // ---- The line of presets
+  private sections(): { id: string; presets: string[] }[] {
+    const all = this.categories().map((c) => ({ id: c.id, presets: this.data!.presets.filter((p) => p.categoryId === c.id).map((p) => p.id) }));
+    const shown = new Set(all.flatMap((s) => s.presets));
+    const favorites = this.favorites.filter((id) => shown.has(id));
+    if (favorites.length) all.unshift({ id: FAVORITES, presets: favorites });
+    // One that is on and belongs to a category this card does not show.
+    if (this.active && !shown.has(this.active.id)) all.unshift({ id: "", presets: [this.active.id] });
+    return all;
+  }
+
+  /** After every update: what was on screen stays there, and a preset that starts comes into view. */
+  private arrange(): void {
+    const fan = this.browsing || !this.data ? undefined : (this.renderRoot.querySelector<HTMLElement>(".fan") ?? undefined);
+    const before = fan === this.fan ? this.strip : undefined;
+    this.fan = fan?.clientWidth && this.entries.length ? fan : undefined;
+    if (!fan || !this.fan) return;
+    const css = getComputedStyle(fan);
+    const px = (name: string) => parseFloat(css.getPropertyValue(name));
+    const size: Sizes = { closed: px("--closed"), open: px("--open"), name: px("--name"), gap: parseFloat(css.columnGap) };
+    const active = this.active?.id;
+    const strip = (this.strip = measure(this.entries, active, size));
+    const was = this.shownActive;
+    this.shownActive = active ?? "";
+    if (!before || was === undefined) {
+      const mine = strip.entries.findIndex((e) => e.section === this.category && e.preset === active);
+      this.show(mine >= 0 ? mine : Math.max(0, strip.entries.findIndex((e) => e.section === this.category)), true);
+      return;
+    }
+    const moved = shift(before, strip, fan.scrollLeft);
+    if (moved) {
+      this.steer();
+      fan.scrollLeft += moved;
+    }
+    if (!strip.entries.some((e) => e.section === this.category)) this.readCategory();
+    if (was === this.shownActive) return;
+    this.unfold(fan, strip, size, was);
+    const i = active ? nearest(strip, fan.scrollLeft, active) : -1;
+    if (i < 0) return;
+    const { section } = strip.entries[i]!;
+    if (section && section !== this.category) {
+      this.category = section;
+      this.requestUpdate();
+    }
+    this.show(i);
+  }
+  /** The ones on screen open and close little by little. The others already have their size. */
+  private unfold(fan: HTMLElement, strip: Strip, size: Sizes, was: string): void {
+    if (calm()) return;
+    const x = fan.scrollLeft;
+    const all = fan.querySelectorAll(".it");
+    strip.entries.forEach((e, i) => {
+      if (e.preset !== was && e.preset !== this.shownActive) return;
+      if (strip.at[i]! + size.open < x || strip.at[i]! > x + fan.clientWidth) return;
+      const [from, to] = e.preset === was ? [size.open, size.closed] : [size.closed, size.open];
+      all[i]?.animate([{ flexBasis: `${from}px` }, { flexBasis: `${to}px` }], { duration: 340, easing: "cubic-bezier(0.2, 0, 0, 1)" });
+    });
+  }
+  /** Brings a preset to the left, with the name of its category or a bit of the one before. */
+  private show(i: number, now = false): void {
+    const { fan, strip } = this;
+    if (!fan || !strip || i < 0) return;
+    const x = Math.max(0, strip.at[i]! - (strip.entries[i]!.first ? 0 : PEEK));
+    const far = Math.abs(x - fan.scrollLeft) > 1500;
+    this.steer();
+    fan.scrollTo({ left: x, behavior: now || far || calm() ? "instant" : "smooth" });
+  }
+  private goTo(category: string): void {
+    this.category = category;
+    this.requestUpdate();
+    this.show(this.strip?.entries.findIndex((e) => e.section === category) ?? -1);
+  }
+  /** The card moves the line, not the person: the category does not follow it. */
+  private steer(): void {
+    this.steering = true;
+    clearTimeout(this.steerTimer);
+    this.steerTimer = setTimeout(() => (this.steering = false), 250);
+  }
+  private onScroll = (): void => {
+    if (this.steering) this.steer();
+    else this.readCategory();
+  };
+  private onTouch = (): void => {
+    this.steering = false;
+  };
+  private readCategory(): void {
+    const { fan, strip } = this;
+    if (!fan || !strip) return;
+    const { section } = strip.entries[reading(strip, fan.scrollLeft, fan.clientWidth, PEEK + 6)]!;
+    if (!section || section === this.category) return;
+    this.category = section;
+    this.requestUpdate();
   }
 
   // ---- Actions
@@ -438,7 +543,8 @@ class ScenePresetsCard extends LitElement {
     if (!this.lights.length) return;
     const moving = opts.moving ?? this.moving;
     const lights = this.lights;
-    const targets = { entity_id: lights };
+    // With the ones that do not answer: a scene that changes takes them when they are back.
+    const targets = { entity_id: moving ? this.everyLight : lights };
     const brightness = this.ownBrightness;
     const base = {
       preset_id: preset,
@@ -579,10 +685,17 @@ class ScenePresetsCard extends LitElement {
     if (!this.moving && this.active && this.lit.length) void this.apply(this.active.id, { shuffle });
   }
   private favorite(id: string): void {
-    this.favorites = readFavorites();
-    this.favorites = this.favorites.includes(id) ? this.favorites.filter((x) => x !== id) : [...this.favorites, id];
+    const remove = this.favorites.includes(id);
+    this.favorites = remove ? this.favorites.filter((x) => x !== id) : [...this.favorites, id];
     writeFavorites(this.favorites);
     this.requestUpdate();
+    void changeFavorites(this._hass!, remove ? { remove: [id] } : { add: [id] }).then(
+      (ids) => {
+        this.favorites = ids;
+        this.requestUpdate();
+      },
+      () => undefined,
+    );
   }
   private browse(on: boolean): void {
     // The popup keeps its height, whatever the search finds.
@@ -690,11 +803,9 @@ class ScenePresetsCard extends LitElement {
       </div>` : nothing}
       ${this.shown("category") || browse ? html`<div class="row">
         ${this.shown("category") ? html`<span class="sel"><select aria-label=${t("category")} @change=${(e: Event) => {
-          this.category = (e.target as HTMLSelectElement).value;
-          this.shownActive = undefined;
-          this.requestUpdate();
+          this.goTo((e.target as HTMLSelectElement).value);
         }}>
-          ${[{ id: FAVORITES, name: t("favorites") }, ...this.categories()].map(
+          ${[...(this.favorites.length ? [{ id: FAVORITES, name: t("favorites") }] : []), ...this.categories()].map(
             (c) => html`<option value=${c.id} .selected=${live(c.id === this.category)}>${c.name}</option>`,
           )}</select>${icon(mdiChevronDown)}</span>` : html`<span></span>`}
         ${browse ? html`<button class="tb" style="margin-right:-12px" ?disabled=${!this.data} @click=${() => this.browse(true)}>${t("all")}</button>` : nothing}
@@ -710,28 +821,28 @@ class ScenePresetsCard extends LitElement {
   }
 
   private renderFan(t: ReturnType<typeof localize>): TemplateResult {
-    let items = this.list();
     const active = this.active;
-    if (active && !items.includes(active)) items = [active, ...items];
-    if (this.data && !items.length)
-      return html`<div class="fan"><div class="hint">${icon(mdiStarOutline)}<span>${t("noFavorites")}</span></div></div>`;
-    return html`<div class="fan hs">${repeat(items, (p) => p.id, (p) => {
+    this.entries = this.data ? toEntries(this.sections()) : [];
+    const name = (id: string) => (id === FAVORITES ? t("favorites") : this.data!.categories.find((c) => c.id === id)?.name);
+    return html`<div class="fan hs" @scroll=${this.onScroll} @wheel=${this.onTouch} @touchstart=${this.onTouch} @pointerdown=${this.onTouch}>${repeat(this.entries, (e) => e.key, (e) => {
+      const p = this.preset(e.preset)!;
+      const label = e.first && e.section ? html`<div class="sec" aria-hidden="true"><span class="cut">${name(e.section)}</span></div>` : nothing;
       if (p !== active)
-        return html`<div class="it"><button class="strip" @click=${() => this.pick(p.id)}><span class="pal">${this.bars(this.palette(p))}</span><span class="vn"><span class="cut">${p.name}</span></span></button></div>`;
+        return html`${label}<div class="it"><button class="strip" @click=${() => this.pick(p.id)}><span class="pal">${this.bars(this.palette(p))}</span><span class="vn"><span class="cut">${p.name}</span></span></button></div>`;
       const fav = this.favorites.includes(p.id);
       const running = !!this.scene;
-      const [path, label, act] = running
+      const [path, tip, act] = running
         ? [mdiStop, t("stop"), () => void this.setMoving(false)] as const
         : this.moving
           ? [mdiPlay, t("play"), () => void this.apply(p.id, { moving: true })] as const
           : [mdiShuffleVariant, t("mix"), () => void this.apply(p.id, { shuffle: true })] as const;
       const now = this.lit.length ? this.lit.map((id) => rgb(this.colorOf(this._hass!.states[id]))) : this.palette(p);
-      return html`<div class="it on"><div class="panel" aria-current="true">
+      return html`${label}<div class="it on"><div class="panel" aria-current="true">
         <img src=${this.image(p)} alt="" decoding="async" />
         <div class="bar">${this.bars(now)}</div>
         <div class="t"><b class="cut">${p.name}</b><div class="sub cut">${this.data!.categories.find((c) => c.id === p.categoryId)?.name}</div></div>
         <div class="acts">
-          <button class="rb" aria-label=${label} title=${label} @click=${act}><span>${icon(path)}</span></button>
+          <button class="rb" aria-label=${tip} title=${tip} @click=${act}><span>${icon(path)}</span></button>
           <button class="rb" aria-label=${t(fav ? "delFav" : "addFav", { name: p.name })} aria-pressed=${fav} @click=${() => this.favorite(p.id)}><span>${icon(fav ? mdiStar : mdiStarOutline)}</span></button>
         </div></div></div>`;
     })}</div>`;

@@ -1,10 +1,1 @@
 node_modules/
-
-# dist/*.js is committed: HACS installs it from there.
-dist/*.map
-
-.env
-.env.*
-*.log
-.DS_Store
-.claude/settings.local.json

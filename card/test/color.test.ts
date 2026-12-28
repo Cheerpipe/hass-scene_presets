@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { matchPreset } from "../src/color.ts";
 
-const data = JSON.parse(readFileSync(new URL("../../hass-scene_presets/custom_components/scene_presets/presets.json", import.meta.url), "utf8"));
+const data = JSON.parse(readFileSync(new URL("../../custom_components/scene_presets/presets.json", import.meta.url), "utf8"));
 let seed = 7;
 const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
 

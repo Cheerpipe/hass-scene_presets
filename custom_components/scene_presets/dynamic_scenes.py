@@ -1,10 +1,15 @@
 import uuid
 import asyncio
 import logging
+from homeassistant.core import callback
+from homeassistant.helpers.event import async_track_state_change_event
 from .presets import apply_preset
 from .const import *
 
 _LOGGER = logging.getLogger(__name__)
+
+# What a light needs to take commands after it comes back
+REJOIN_DELAY = 2
 
 
 class DynamicScene:
@@ -16,6 +21,16 @@ class DynamicScene:
         self._task = None
         self.parameters = parameters
         self.self_destruct_callback = self_destruct_callback
+
+        states = {x: hass.states.get(x) for x in parameters.get("light_entity_ids")}
+        # Lights that do not answer now, and lights that nobody turned off on purpose
+        self._missing = {x for x, state in states.items() if state is None or state.state == "unavailable"}
+        self._wanted_on = {
+            x for x, state in states.items()
+            if parameters.get(ATTR_TURN_ON_OFF_LIGHTS) or (state is not None and state.state == "on")
+        }
+        self._rejoin_tasks = set()
+        self._unsub = async_track_state_change_event(hass, list(states), self._light_changed)
 
         self.start_loop()
 
@@ -36,7 +51,7 @@ class DynamicScene:
                     for x in light_entity_ids
                     if x is not None
                 ]
-                lights_on = len([x for x in entity_states if x.state == "on"])
+                lights_on = len([x for x in entity_states if x and x.state == "on"])
 
                 if lights_on == 0:
                     self._running = False
@@ -64,17 +79,69 @@ class DynamicScene:
 
             await asyncio.sleep(self.interval)
 
+    @callback
+    def _light_changed(self, event):
+        entity_id = event.data["entity_id"]
+        new_state = event.data["new_state"]
+
+        if new_state is None or new_state.state == "unavailable":
+            self._missing.add(entity_id)
+        elif new_state.state not in ("on", "off"):
+            return
+        elif entity_id in self._missing:
+            self._missing.discard(entity_id)
+            task = self.hass.async_create_task(self._rejoin(entity_id))
+            self._rejoin_tasks.add(task)
+            task.add_done_callback(self._rejoin_tasks.discard)
+        elif new_state.state == "on":
+            self._wanted_on.add(entity_id)
+        else:
+            self._wanted_on.discard(entity_id)
+
+    async def _rejoin(self, entity_id):
+        """A light that had no power or network takes the scene at once."""
+        await asyncio.sleep(REJOIN_DELAY)
+
+        def is_on(x):
+            state = self.hass.states.get(x)
+            return state is not None and state.state == "on"
+
+        if not is_on(entity_id):
+            # It came back turned off: it is only turned on if it was part of a scene that is still on
+            others = [x for x in self.parameters.get("light_entity_ids") if x != entity_id]
+            if entity_id not in self._wanted_on or not any(is_on(x) for x in others):
+                return
+
+        await apply_preset(
+            self.hass,
+            self.parameters.get(ATTR_SCENE_PRESET_ID),
+            [entity_id],
+            1,
+            True,
+            False,
+            self.parameters.get(ATTR_BRIGHTNESS, None),
+            True
+        )
+
     def start_loop(self):
         if self._running:
             return
         self._running = True
-        self._task = self.hass.create_task(self._loop())
+        # In the background, as Home Assistant would otherwise wait for a loop that never ends
+        self._task = self.hass.async_create_background_task(self._loop(), f"scene_presets {self.id}")
 
     def stop_loop(self):
         if self._task:
             self._task.cancel()
 
         self._running = False
+
+        if self._unsub:
+            self._unsub()
+            self._unsub = None
+
+        for task in list(self._rejoin_tasks):
+            task.cancel()
 
     def to_dict(self):
         return {

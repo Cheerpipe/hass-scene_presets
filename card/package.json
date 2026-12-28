@@ -1,6 +1,5 @@
 {
-  "name": "ha-scene-presets-card",
-  "version": "0.4.0",
+  "name": "scene-presets-card",
   "description": "A Home Assistant card for the Scene Presets integration, made to live inside a more-info popup.",
   "license": "MIT",
   "type": "module",

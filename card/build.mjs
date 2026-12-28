@@ -1,10 +1,10 @@
 import { readFileSync } from "node:fs";
 import * as esbuild from "esbuild";
 
-const pkg = JSON.parse(readFileSync(new URL("./package.json", import.meta.url)));
+const pkg = JSON.parse(readFileSync(new URL("../custom_components/scene_presets/manifest.json", import.meta.url)));
 await esbuild.build({
   entryPoints: ["src/ha-scene-presets-card.ts"],
-  outfile: "dist/ha-scene-presets-card.js",
+  outfile: "../custom_components/scene_presets/frontend/scene_presets_card.js",
   bundle: true,
   format: "esm",
   target: "es2022",

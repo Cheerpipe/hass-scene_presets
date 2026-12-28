@@ -2,8 +2,10 @@
 import type { DynamicScene, HomeAssistant, PresetData, Target } from "./types.ts";
 
 export const ASSETS = "/assets/scene_presets/";
-/** The key the Scene Presets panel keeps its favorites in, so both show the same ones. */
+/** The copy of this browser, also used by the panel: it shows them before Home Assistant answers. */
 const FAVORITES = "scene_presets_apply_page_favorite_presets";
+/** Set once the favorites this browser had are in Home Assistant. */
+const SHARED = "scene_presets_favorites_shared";
 const USER_DATA = "scene_presets_card";
 
 /** The last preset a card applied, shared by the devices of a user. */
@@ -53,6 +55,27 @@ export const writeFavorites = (ids: string[]): void => {
   } catch {
     // Private mode: they last until the page is reloaded.
   }
+};
+
+/** The favorites of the home. The first time, it adds the ones this browser had on its own. */
+export const loadFavorites = async (hass: HomeAssistant): Promise<string[]> => {
+  const own = readFavorites();
+  try {
+    const first = !localStorage.getItem(SHARED);
+    if (first && own.length) return await changeFavorites(hass, { add: own });
+    const { preset_ids } = await hass.callWS<{ preset_ids: string[] }>({ type: "scene_presets/get_favorites" });
+    writeFavorites(preset_ids);
+    localStorage.setItem(SHARED, "1");
+    return preset_ids;
+  } catch {
+    return own;
+  }
+};
+export const changeFavorites = async (hass: HomeAssistant, change: { add?: string[]; remove?: string[] }): Promise<string[]> => {
+  const { preset_ids } = await hass.callWS<{ preset_ids: string[] }>({ type: "scene_presets/change_favorites", ...change });
+  writeFavorites(preset_ids);
+  localStorage.setItem(SHARED, "1");
+  return preset_ids;
 };
 
 type Saved = Record<string, Last>;

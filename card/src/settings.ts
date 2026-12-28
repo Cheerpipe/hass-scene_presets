@@ -20,6 +20,9 @@ export const ENTITIES = {
 export type Setting = keyof typeof ENTITIES;
 export type Values = Record<Setting, number | boolean>;
 
+/** Tells every scene that is on, also the ones that stay still. */
+export const ACTIVE = "sensor.scene_presets_active_scene";
+
 export const DEFAULTS: Record<Setting, number | boolean> = {
   customBrightness: false,
   brightness: 128,

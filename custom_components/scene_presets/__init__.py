@@ -5,7 +5,9 @@ from homeassistant.core import HomeAssistant, SupportsResponse
 from homeassistant.config_entries import ConfigEntry
 from .const import *
 
+from .applied_scenes import AppliedSceneManager
 from .dynamic_scenes import DynamicScene, DynamicSceneManager
+from .favorites import Favorites
 from .presets import apply_preset
 from .view import async_setup_view, async_remove_view
 from .util import resolve_targets
@@ -46,6 +48,7 @@ _LOGGER = logging.getLogger(__name__)
 PLATFORMS = ["sensor", "number", "switch"]
 
 dynamic_scene_manager = DynamicSceneManager()
+applied_scene_manager = AppliedSceneManager()
 
 
 async def async_setup(hass, config):
@@ -60,7 +63,7 @@ async def async_setup(hass, config):
 
         light_entity_ids = resolve_targets(hass, targets)
 
-        await apply_preset(
+        applied = await apply_preset(
             hass,
             preset_id,
             light_entity_ids,
@@ -71,10 +74,23 @@ async def async_setup(hass, config):
             turn_on_off_lights
         )
 
+        applied_scene_manager.add(hass, preset_id, applied, transition)
+
+    def keep_as_applied(scene):
+        # The lights of a dynamic scene that stops keep its colors
+        applied_scene_manager.add(
+            hass,
+            scene.parameters.get("preset_id"),
+            [
+                x for x in scene.parameters.get("light_entity_ids")
+                if (state := hass.states.get(x)) and state.state == "on"
+            ],
+            scene.parameters.get("transition")
+        )
 
     async def start_dynamic_scene(call):
         # always stop any existing actions first
-        await stop_dynamic_scenes_for_targets(call)
+        await stop_scenes_for_targets(call)
 
         preset_id = call.data.get(ATTR_SCENE_PRESET_ID)
         targets = call.data.get(ATTR_TARGETS)
@@ -86,6 +102,7 @@ async def async_setup(hass, config):
         turn_on_off_lights = call.data.get(ATTR_TURN_ON_OFF_LIGHTS, False)
 
         light_entity_ids = resolve_targets(hass, targets)
+        applied_scene_manager.release(light_entity_ids)
 
         return dynamic_scene_manager.create_new(
             hass,
@@ -103,9 +120,14 @@ async def async_setup(hass, config):
     async def stop_dynamic_scene(call):
         scene_id = call.data.get(ATTR_DYNAMIC_SCENE_ID)
 
+        scene = dynamic_scene_manager.get_by_id(scene_id)
+
         dynamic_scene_manager.delete_by_id(scene_id)
 
-    async def stop_dynamic_scenes_for_targets(call):
+        if scene:
+            keep_as_applied(scene)
+
+    async def stop_scenes_for_targets(call):
         targets = call.data.get(ATTR_TARGETS)
 
         light_entity_ids = resolve_targets(hass, targets)
@@ -113,10 +135,22 @@ async def async_setup(hass, config):
         for light_entity_id in light_entity_ids:
             dynamic_scene_manager.stop_all_for_entity_id(light_entity_id)
 
-        return True
+    async def stop_dynamic_scenes_for_targets(call):
+        before = dynamic_scene_manager.get_all()
+
+        await stop_scenes_for_targets(call)
+
+        for scene in before:
+            if dynamic_scene_manager.get_by_id(scene.id) is None:
+                keep_as_applied(scene)
 
     async def stop_all_dynamic_scenes(call):
+        scenes = dynamic_scene_manager.get_all()
+
         dynamic_scene_manager.stop_all()
+
+        for scene in scenes:
+            keep_as_applied(scene)
 
     async def get_dynamic_scenes(call):
         return dynamic_scene_manager.get_all_as_dict()
@@ -174,7 +208,10 @@ async def async_setup_entry(
 
     await async_setup_view(hass)
 
-    async_setup_websocket_api(hass, dynamic_scene_manager)
+    favorites = Favorites(hass)
+    await favorites.async_load()
+
+    async_setup_websocket_api(hass, dynamic_scene_manager, favorites)
 
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
 

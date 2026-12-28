@@ -1,6 +1,7 @@
 import React, {useEffect, useMemo, useState} from "react";
 import {PresetTile} from "../components/PresetTile";
 import {useLocalStorage} from "../hooks/useLocalStorage";
+import {useFavorites} from "../hooks/useFavorites";
 import {useHassEntity} from "../hooks/useHassEntity";
 import HaSwitch from "../components/hass/building_blocks/HaSwitch";
 import {HaTargetSelector, HaTargetSelectorValue} from "../components/hass/selectors/HaTargetSelector";
@@ -201,7 +202,7 @@ export const PresetApplyPage: React.FunctionComponent<{
     const memoizedDynamicSceneIds = useMemo(() => dynamicSceneIds, [dynamicSceneIds]); // Does this make sense or is this a useless attempt at optimization?
 
 
-    const [favoritePresets, setFavoritePresets] = useLocalStorage<Array<string>>("scene_presets_apply_page_favorite_presets", []);
+    const [favoritePresets, toggleFavoritePreset] = useFavorites(hass);
 
     const [automationDialogOpen, setAutomationDialogOpen] = useState<boolean>(false);
     const [lastActionPayload, setLastActionPayload] = useState<any>({});
@@ -334,11 +335,7 @@ export const PresetApplyPage: React.FunctionComponent<{
                 }}
                 isFav={isFav}
                 onFavClick={() => {
-                    if (!favoritePresets.includes(preset.id)) {
-                        setFavoritePresets([...favoritePresets, preset.id]);
-                    } else {
-                        setFavoritePresets(favoritePresets.filter(e => e !== preset.id));
-                    }
+                    toggleFavoritePreset(preset.id);
                 }}
             />;
 
@@ -351,7 +348,7 @@ export const PresetApplyPage: React.FunctionComponent<{
             all: allTiles,
             favoriteIds: favoriteTiles,
         };
-    }, [presets, favoritePresets, handlePresetTap, setFavoritePresets]);
+    }, [presets, favoritePresets, handlePresetTap, toggleFavoritePreset]);
 
     const presetMap = useMemo(() => {
         const _presetMap = {};

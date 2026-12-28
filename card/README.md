@@ -1,9 +1,8 @@
 # Scene Presets Card
 
-[![HACS Custom](https://img.shields.io/badge/HACS-Custom-41BDF5.svg)](https://hacs.xyz/docs/faq/custom_repositories)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 
-A Home Assistant card for the [Scene Presets](https://github.com/Hypfer/hass-scene_presets) integration: apply a
+A Home Assistant card for the [Scene Presets](../Readme.md) integration: apply a
 preset, change its brightness and times, choose its lights and turn the scene off. It is made to live inside a popup,
 such as [More-Info Popup Card](https://github.com/Cheerpipe/ha-more-info-popup-card), and also works on a dashboard.
 
@@ -12,6 +11,8 @@ such as [More-Info Popup Card](https://github.com/Cheerpipe/ha-more-info-popup-c
 | ![Card](docs/card.jpg) | ![Editor](docs/editor.jpg) |
 
 - It opens with **what is on now**: the preset, its lights, brightness and times.
+- All the presets are in **one line**: your favorites, and then every category after its name. The menu jumps to a
+  category, and follows you while you scroll.
 - One **switch** turns the scene off, and on again with the last preset.
 - Every light with **its own icon and color**. Tap one to leave it out.
 - Only the **lights that answer**: one that is `unavailable` or `unknown` is not shown and gets no scene, and it comes
@@ -20,18 +21,9 @@ such as [More-Info Popup Card](https://github.com/Cheerpipe/ha-more-info-popup-c
 - It can be limited to a room, start with its own values, and hide what you do not need.
 - English and Spanish.
 
-## Requirements
+It is part of the integration: with Scene Presets installed, `custom:scene-presets-card` is already there.
 
-- Home Assistant **2026.12** or newer.
-- The Scene Presets integration, **2.5.0** or newer.
-
-## Installation
-
-In HACS, open ⋮ → **Custom repositories**, add `https://github.com/Cheerpipe/ha-scene-presets-card` with the type
-**Dashboard**, and download it.
-
-By hand: copy `dist/ha-scene-presets-card.js` to `config/www/` and add `/local/ha-scene-presets-card.js` as a
-JavaScript module in the resources of your dashboards.
+If you used it from its own repository before, remove that one.
 
 ## Examples
 
@@ -79,7 +71,7 @@ All of them are in the visual editor, except `plain`.
 | `settings` | Values it starts with: `preset`, `brightness_pct`, `fade`, `dynamic`, `interval`, `transition`, `shuffle`, `smart_shuffle`, `turn_on_off_lights`. |
 | `hide` | Hidden parts: `power`, `category`, `browse`, `brightness`, `lights`, `picker`, `off_lights`, `settings`, `fade`, `auto`, `interval`, `transition`, `order`, `reset`, `copy`. |
 | `categories` | The only preset categories it shows. |
-| `category` | The first category. |
+| `category` | The category it opens at. |
 | `tab` | `lights` (default) or `settings`. |
 | `title` | Title next to the switch. |
 | `color` | Accent color: one of Home Assistant (`red`, `purple`…) or any CSS color. |
@@ -92,10 +84,11 @@ set are read from, and saved to, the integration, as the panel does.
 ## How it knows which scene is on
 
 - **A scene that changes by itself**: the integration tells its preset, lights, brightness and times.
-- **A scene that stays still**: the integration does not keep it. The card compares the colors of the lights with the
-  presets, and remembers the last one it applied in the data of your Home Assistant user. With a single light it may
+- **A scene that stays still**: the integration remembers it until its lights are turned off or take other colors. After
+  a restart of Home Assistant, the card compares the colors of the lights with the presets. With a single light it may
   not recognize it.
 
 ## Development
 
-`npm install`, then `npm run typecheck`, `npm test` and `npm run build`. The result is in `dist/`.
+`npm install`, then `npm run typecheck`, `npm test` and `npm run build`. The result goes to
+`custom_components/scene_presets/frontend/`.

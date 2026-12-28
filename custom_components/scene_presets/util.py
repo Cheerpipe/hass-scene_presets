@@ -1,5 +1,8 @@
 from homeassistant.helpers import entity_registry, device_registry, area_registry
 
+# Integrations whose lights are only a way to name several lights
+GROUP_DOMAINS = ("group", "relative_light_group")
+
 
 def ensure_list(data):
     if isinstance(data, list):
@@ -105,8 +108,8 @@ def resolve_entity_ids(hass, entity_id, depth=0):
             conf_entry = get_config_entry(hass, entity_id)
 
             if conf_entry is not None:
-                if conf_entry.domain != "group":
-                    # If the domain isn't "group", the entity is something unexpected (e.g. a lightener custom_component entity)
+                if conf_entry.domain not in GROUP_DOMAINS:
+                    # If the domain isn't one of a group, the entity is something unexpected (e.g. a lightener custom_component entity)
                     # Thus, we don't resolve them further as we can't make assumptions over the purpose of the entity
                     resolved_ids.append(entity_id)
                 else:

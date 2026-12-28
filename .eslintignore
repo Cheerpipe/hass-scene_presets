@@ -1,2 +1,3 @@
 /custom_components/**
 webpack.config.js
+/card/**
