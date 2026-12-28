@@ -13,7 +13,7 @@ import { copyText, inPopup, limitPicker, loadEditor, loadPicker } from "./native
 import { DEFAULTS, ENTITIES, SENSOR, Settings, type Setting } from "./settings.ts";
 import { ASSETS, loadPresets, loadScenes, readFavorites, readLast, writeFavorites, writeLast, type Last } from "./store.ts";
 import { styles } from "./styles.ts";
-import { isEmpty, KEYS, list, resolve, toggleLight } from "./targets.ts";
+import { answers, isEmpty, KEYS, list, resolve, toggleLight } from "./targets.ts";
 import type { CardConfig, DynamicScene, HassEntity, HomeAssistant, Preset, PresetData, Target, TargetIds } from "./types.ts";
 
 declare const __VERSION__: string;
@@ -93,14 +93,18 @@ class ScenePresetsCard extends LitElement {
   private settings = new Settings(() => this.requestUpdate());
 
   // Worked out once per update, in willUpdate.
+  /** Lights it offers and lights that are chosen: only the ones that answer. */
   private pool: string[] = [];
   private lights: string[] = [];
+  /** The same, with the ones that do not answer: they come back by themselves. */
+  private everyPool: string[] = [];
+  private everyLight: string[] = [];
   private lit: string[] = [];
   private scene?: DynamicScene;
   private active?: Preset;
   private poolCache?: { refs: unknown[]; pool: string[]; lights: string[] };
   private scopeCache?: { refs: unknown[]; ids: Set<string> };
-  private filterCache?: { ids: Set<string> | undefined; filter: (s: HassEntity) => boolean };
+  private filterCache?: { ids: Set<string> | undefined; out: string; filter: (s: HassEntity) => boolean };
   private shownActive?: string;
 
   // ---- Home Assistant
@@ -134,7 +138,7 @@ class ScenePresetsCard extends LitElement {
     if (a.floors !== b.floors || a.locale !== b.locale || a.themes !== b.themes) return true;
     if (a.states === b.states) return false;
     const changed = (id: string) => a.states[id] !== b.states[id];
-    return WATCHED.some(changed) || this.pool.some(changed) || this.groups().some(changed);
+    return WATCHED.some(changed) || this.everyPool.some(changed) || this.groups().some(changed);
   }
 
   override connectedCallback(): void {
@@ -183,13 +187,15 @@ class ScenePresetsCard extends LitElement {
   /** What the search of Home Assistant can offer. */
   private entityFilter(): (s: HassEntity) => boolean {
     const ids = this.scope();
-    if (!this.filterCache || this.filterCache.ids !== ids)
+    const out = this.everyPool.filter((id) => !this.ready(id)).join();
+    if (!this.filterCache || this.filterCache.ids !== ids || this.filterCache.out !== out)
       this.filterCache = {
         ids,
+        out,
         filter: (s) => {
           if (!/^(light|group)\./.test(s.entity_id)) return false;
           const lights = resolve(this._hass!, { entity_id: s.entity_id });
-          return !!lights.length && (!ids || lights.every((id) => ids.has(id)));
+          return lights.some(this.ready) && (!ids || lights.every((id) => ids.has(id)));
         },
       };
     return this.filterCache.filter;
@@ -253,11 +259,12 @@ class ScenePresetsCard extends LitElement {
       else if (running) this.target = { entity_id: [...running.parameters.light_entity_ids] };
       return;
     }
-    const pool = this.included(this.target);
+    // A light that does not answer says nothing about what was chosen.
+    const pool = this.included(this.target).filter(this.ready);
     const scene = this.sceneOf(pool);
-    const inScene = new Set(scene ? this.lightsOf(scene) : []);
+    const inScene = new Set(scene ? this.lightsOf(scene).filter(this.ready) : []);
     if (this.last?.target && !isEmpty(this.last.target)) {
-      const before = this.included(this.last.target);
+      const before = this.included(this.last.target).filter(this.ready);
       const same = scene
         ? before.length === inScene.size && before.every((id) => inScene.has(id))
         : this.shows(before) === this.last.preset;
@@ -311,7 +318,7 @@ class ScenePresetsCard extends LitElement {
     }
     return best;
   }
-  private isDead = (id: string): boolean => ["unavailable", "unknown", undefined].includes(this._hass!.states[id]?.state);
+  private ready = (id: string): boolean => answers(this._hass!, id);
   private isOn = (id: string): boolean => this._hass!.states[id]?.state === "on";
 
   /** The preset the lights show, for a scene that does not change (nobody keeps track of it). */
@@ -375,8 +382,10 @@ class ScenePresetsCard extends LitElement {
       const pool = scope ? [...scope] : resolve(hass, this.target);
       this.poolCache = { refs, pool, lights: this.included(this.target) };
     }
-    this.pool = this.poolCache.pool;
-    this.lights = this.poolCache.lights;
+    this.everyPool = this.poolCache.pool;
+    this.everyLight = this.poolCache.lights;
+    this.pool = this.everyPool.filter(this.ready);
+    this.lights = this.everyLight.filter(this.ready);
     this.lit = this.lights.filter(this.isOn);
     this.scene = this.sceneOf(this.lights);
     if (this.asked && Date.now() > this.asked.until) this.asked = undefined;
@@ -533,7 +542,7 @@ class ScenePresetsCard extends LitElement {
     this.restartTimer = undefined;
     const scene = this.scene;
     if (!scene) return;
-    if (!this.lights.length) {
+    if (!this.everyLight.length) {
       void this.call("scene_presets", "stop_dynamic_scene", { id: scene.id }).then(() => this.refresh(), () => undefined);
       return;
     }
@@ -595,14 +604,14 @@ class ScenePresetsCard extends LitElement {
   private yaml(): string {
     const t = this.target;
     // Outside its context the target would reach lights this card leaves out.
-    const wide = resolve(this._hass!, t).some((id) => !this.pool.includes(id));
+    const wide = resolve(this._hass!, t).some((id) => !this.everyPool.includes(id));
     const lines = [`action: scene_presets.${this.moving ? "start_dynamic_scene" : "apply_preset"}`, "data:"];
     const preset = this.active ?? this.readyPreset();
     lines.push(`  preset_id: ${preset?.id ?? '""'}${preset ? ` # ${preset.name}` : ""}`, "  targets:");
     const ids = (x: TargetIds, pad: string) => {
       for (const k of KEYS) if (list(x[k]).length) lines.push(`${pad}${k}:`, ...list(x[k]).map((v) => `${pad}  - ${v}`));
     };
-    ids(wide ? { entity_id: this.lights } : t, "    ");
+    ids(wide ? { entity_id: this.everyLight } : t, "    ");
     if (!wide && !isEmpty(t.exclude)) {
       lines.push("    exclude:");
       ids(t.exclude!, "      ");
@@ -662,7 +671,7 @@ class ScenePresetsCard extends LitElement {
     const on = this.askedPower?.on ?? !!this.lit.length;
     const last = this.readyPreset();
     const status = !this.lights.length
-      ? t("noLights")
+      ? t(this.everyLight.length ? "noAnswer" : "noLights")
       : !on
         ? last ? t("offWith", { name: last.name }) : t("off")
         : !this.active
@@ -670,7 +679,7 @@ class ScenePresetsCard extends LitElement {
           : this.scene || (this.asked && this.moving)
             ? t("changesEvery", { name: this.active.name, t: this.secs(t, this.every) })
             : this.active.name;
-    const wider = this.scene ? this.lightsOf(this.scene).filter((id) => !this.pool.includes(id)).length : 0;
+    const wider = this.scene ? this.lightsOf(this.scene).filter((id) => !this.everyPool.includes(id)).length : 0;
     const tabs = (["lights", "settings"] as const).filter((x) => this.shown(x));
     const tab = tabs.includes(this.tab) ? this.tab : tabs[0];
     const browse = this.shown("browse");
@@ -694,7 +703,7 @@ class ScenePresetsCard extends LitElement {
       ${wider ? html`<div class="sub">${t("wider", { n: wider })}</div>` : nothing}
       ${on || !this.data
         ? this.shown("brightness") ? this.renderBrightness(t) : nothing
-        : html`<div class="hint">${icon(mdiLightbulbOffOutline)}<span>${t(this.lights.length ? "offHint" : "pickLights")}</span></div>`}
+        : html`<div class="hint">${icon(mdiLightbulbOffOutline)}<span>${t(this.lights.length ? "offHint" : this.everyLight.length ? "noAnswerHint" : "pickLights")}</span></div>`}
       ${tabs.length > 1 ? this.renderTabs(t) : nothing}
       ${tab === "lights" ? this.renderLights(t) : tab ? this.renderSettings(t) : nothing}
     `;
@@ -798,7 +807,7 @@ class ScenePresetsCard extends LitElement {
     return [
       ...list(t.floor_id).map((id) => h.floors?.[id]?.name),
       ...list(t.area_id).map((id) => h.areas[id]?.name),
-      ...list(t.entity_id).map((id) => h.states[id]?.attributes.friendly_name as string | undefined),
+      ...list(t.entity_id).filter(this.ready).map((id) => h.states[id]?.attributes.friendly_name as string | undefined),
       ...list(t.device_id).map((id) => (h.devices[id] as { name_by_user?: string; name?: string } | undefined)?.name_by_user ?? (h.devices[id] as { name?: string } | undefined)?.name),
       ...list(t.label_id),
     ].map((n) => n ?? "?");
@@ -817,22 +826,19 @@ class ScenePresetsCard extends LitElement {
 
   private renderLights(t: ReturnType<typeof localize>): TemplateResult {
     const out = this.pool.length - this.lights.length;
-    const ready = this.lights.filter((id) => !this.isDead(id)).length;
-    // The lights that answer go first.
-    const pool = [...this.pool.filter((id) => !this.isDead(id)), ...this.pool.filter(this.isDead)];
+    const ready = this.lights.length;
     return html`<div class="col" role="tabpanel" aria-labelledby="t-lights">
       ${this.pool.length
-        ? html`<div class="orbs">${repeat(pool, (id) => id, (id) => {
+        ? html`<div class="orbs">${repeat(this.pool, (id) => id, (id) => {
             const s = this._hass!.states[id];
             const inc = this.lights.includes(id);
-            const dead = this.isDead(id);
             const on = inc && s?.state === "on";
             const c = this.colorOf(s);
             const name = this.shortName(id);
             const style = on
               ? `background-color:${rgb(c)};color:${darkInk(c) ? "#141414" : "#fff"};--rc:${rgb(c)}`
               : `background-color:${inc ? "var(--sf2)" : "transparent"};color:var(--tx2);--rc:${inc ? "var(--tx2)" : "var(--ln)"}`;
-            return html`<button class="orb ${inc ? "" : "out"} ${dead ? "dead" : ""}" aria-pressed=${inc} aria-label=${name + (dead ? t("isOut") : s?.state === "on" ? "" : t("isOff"))} title=${String(s?.attributes.friendly_name ?? id)}
+            return html`<button class="orb ${inc ? "" : "out"}" aria-pressed=${inc} aria-label=${name + (s?.state === "on" ? "" : t("isOff"))} title=${String(s?.attributes.friendly_name ?? id)}
               @click=${() => this.setTarget(toggleLight(this._hass!, this.target, id))}><span class="o" style=${style}><ha-state-icon .hass=${this._hass} .stateObj=${s}></ha-state-icon></span><span class="on2">${name}</span></button>`;
           })}</div>
           ${out || this.pool.length > 1 ? html`<div class="sub">${t(!out ? "leave" : out === 1 ? "outOne" : "outMany", { n: out })}</div>` : nothing}`

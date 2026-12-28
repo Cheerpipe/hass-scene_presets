@@ -14,6 +14,8 @@ such as [More-Info Popup Card](https://github.com/Cheerpipe/ha-more-info-popup-c
 - It opens with **what is on now**: the preset, its lights, brightness and times.
 - One **switch** turns the scene off, and on again with the last preset.
 - Every light with **its own icon and color**. Tap one to leave it out.
+- Only the **lights that answer**: one that is `unavailable` or `unknown` is not shown and gets no scene, and it comes
+  back by itself. So `available` can have every light of a room, also the ones without power now.
 - The **target picker of Home Assistant** chooses lights, devices, areas and labels.
 - It can be limited to a room, start with its own values, and hide what you do not need.
 - English and Spanish.

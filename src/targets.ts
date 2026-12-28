@@ -38,6 +38,10 @@ const expand = (hass: HomeAssistant, id: string, out: Set<string>, depth = 0): v
   for (const m of members) expand(hass, m, out, depth + 1);
 };
 
+/** A light that does not answer (no power, no network) cannot take a scene. */
+export const answers = (hass: HomeAssistant, id: string): boolean =>
+  ![undefined, "unavailable", "unknown"].includes(hass.states[id]?.state);
+
 const usable = (e: RegistryEntity): boolean => !e.hidden && !e.entity_category;
 
 /** Entity ids a target names, directly or through a device, an area, a floor or a label. */

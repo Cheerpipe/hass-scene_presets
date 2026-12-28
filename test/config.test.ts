@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { context, preload, validate } from "../src/config.ts";
-import { resolve, toggleLight } from "../src/targets.ts";
+import { answers, resolve, toggleLight } from "../src/targets.ts";
 import type { CardConfig, HomeAssistant } from "../src/types.ts";
 
 const color = { supported_color_modes: ["xy"] };
@@ -46,4 +46,9 @@ test("groups are their lights, a composed lamp is one", () => {
 test("tapping a light", () => {
   assert.deepEqual(toggleLight(hass, { area_id: ["x1"] }, "light.a"), { area_id: ["x1"], exclude: { entity_id: ["light.a"] } });
   assert.deepEqual(toggleLight(hass, { entity_id: ["light.a"] }, "light.b"), { entity_id: ["light.a", "light.b"] });
+});
+test("a light answers unless it is unavailable, unknown or missing", () => {
+  const states = Object.fromEntries(["on", "off", "unavailable", "unknown"].map((s) => [`light.${s}`, { state: s }]));
+  const h = { ...hass, states } as unknown as HomeAssistant;
+  assert.deepEqual(["on", "off", "unavailable", "unknown", "gone"].filter((s) => answers(h, `light.${s}`)), ["on", "off"]);
 });

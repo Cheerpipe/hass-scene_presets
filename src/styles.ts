@@ -115,7 +115,6 @@ export const styles = css`
   .orb .on2 { width: 100%; font-size: 12px; line-height: 15px; text-align: center; overflow: hidden; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; }
   .orb.out .o { transform: scale(0.86); outline-width: 1.5px; outline-offset: -1.5px; }
   .orb.out .on2 { color: var(--tx2); }
-  .orb.dead { opacity: 0.45; }
   .native { min-height: 148px; }
   .seg { display: flex; background: var(--sf); border-radius: 12px; padding: 4px; gap: 4px; margin-bottom: 8px; }
   .seg button { flex: 1; height: 40px; border-radius: 9px; text-align: center; font-weight: 500; }
