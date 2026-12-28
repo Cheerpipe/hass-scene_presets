@@ -8,7 +8,8 @@ import {HaNumberSelector} from "../components/hass/selectors/HaNumberSelector";
 import HaIconButton from "../components/hass/building_blocks/HaIconButton";
 import {Category, Preset} from "../types";
 import HaDialog from "../components/hass/building_blocks/HaDialog";
-import MwcButton from "../components/hass/building_blocks/MwcButton";
+import HaDialogFooter from "../components/hass/building_blocks/HaDialogFooter";
+import HaButton from "../components/hass/building_blocks/HaButton";
 import {DynamicSceneTile} from "../components/DynamicSceneTile";
 
 const DEFAULT_TUNABLE_SETTINGS = {
@@ -187,11 +188,11 @@ export const PresetApplyPage: React.FunctionComponent<{
     const [customBrightness, setCustomBrightness] = useHassEntity<boolean>(hass, "switch.scene_presets_custom_brightness", DEFAULT_TUNABLE_SETTINGS.customBrightness, "switch");
     const [customBrightnessValue, setCustomBrightnessValue] = useHassEntity<number>(hass, "number.scene_presets_custom_brightness_value", DEFAULT_TUNABLE_SETTINGS.customBrightnessValue, "number");
     const [customTransition, setCustomTransition] = useHassEntity<boolean>(hass, "switch.scene_presets_custom_transition", DEFAULT_TUNABLE_SETTINGS.customTransition, "switch");
-    const [customTransitionValue, setCustomTransitionValue] = useHassEntity<number>(hass, "number.scene_presets_custom_transition_value", DEFAULT_TUNABLE_SETTINGS.customTransitionValue, "number");
+    const [customTransitionValue, setCustomTransitionValue] = useHassEntity<number>(hass, "number.scene_presets_custom_transition", DEFAULT_TUNABLE_SETTINGS.customTransitionValue, "number");
 
     const [dynamic, setDynamic] = useHassEntity<boolean>(hass, "switch.scene_presets_dynamic", DEFAULT_TUNABLE_SETTINGS.dynamic, "switch");
-    const [dynamicTransitionValue, setDynamicTransitionValue] = useHassEntity<number>(hass, "number.scene_presets_dynamic_transition_value", DEFAULT_TUNABLE_SETTINGS.dynamicTransitionValue, "number");
-    const [dynamicIntervalValue, setDynamicIntervalValue] = useHassEntity<number>(hass, "number.scene_presets_dynamic_interval_value", DEFAULT_TUNABLE_SETTINGS.dynamicIntervalValue, "number");
+    const [dynamicTransitionValue, setDynamicTransitionValue] = useHassEntity<number>(hass, "number.scene_presets_dynamic_transition", DEFAULT_TUNABLE_SETTINGS.dynamicTransitionValue, "number");
+    const [dynamicIntervalValue, setDynamicIntervalValue] = useHassEntity<number>(hass, "number.scene_presets_dynamic_interval", DEFAULT_TUNABLE_SETTINGS.dynamicIntervalValue, "number");
 
     const [lastDynamicSceneRefresh, setLastDynamicSceneRefresh] = useState(0);
 
@@ -734,13 +735,15 @@ export const PresetApplyPage: React.FunctionComponent<{
                         </pre>
                     </div>
 
-                    <MwcButton
-                        label={"Close"}
-                        onClick={() => {
-                            setAutomationDialogOpen(false);
-                        }}
-                        slot={"secondaryAction"}
-                    />
+                    <HaDialogFooter slot={"footer"}>
+                        <HaButton
+                            label={"Close"}
+                            onClick={() => {
+                                setAutomationDialogOpen(false);
+                            }}
+                            slot={"secondaryAction"}
+                        />
+                    </HaDialogFooter>
                 </HaDialog>
             </div>
 

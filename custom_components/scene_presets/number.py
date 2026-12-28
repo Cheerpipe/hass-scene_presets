@@ -38,25 +38,15 @@ class ScenePresetsNumberEntity(RestoreEntity, NumberEntity):
             except ValueError:
                 pass
 
-    async def async_set_value(self, value: float) -> None:
-        """Set new value, clamping it if out of bounds."""
-        try:
-            value = float(value)
-            if math.isnan(value) or math.isinf(value):
-                value = self._attr_native_min_value
-        except (ValueError, TypeError):
-            value = self._attr_native_min_value
-
-        if self._attr_native_min_value is not None and value < self._attr_native_min_value:
-            value = self._attr_native_min_value
-        elif self._attr_native_max_value is not None and value > self._attr_native_max_value:
-            value = self._attr_native_max_value
-
-        await super().async_set_value(value)
-
     async def async_set_native_value(self, value: float) -> None:
-        """Update the current value."""
-        self._attr_native_value = value
+        """Update the current value, clamping it if out of bounds."""
+        if not math.isfinite(value):
+            value = self._attr_native_min_value
+
+        self._attr_native_value = min(
+            max(value, self._attr_native_min_value),
+            self._attr_native_max_value
+        )
         self.async_write_ha_state()
 
 class ScenePresetsCustomBrightnessNumber(ScenePresetsNumberEntity):

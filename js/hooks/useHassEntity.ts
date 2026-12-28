@@ -5,7 +5,7 @@ export const useHassEntity = <T>(hass: any, entityId: string, initialValue: T, d
         if (!hass || !hass.states) return initialValue;
         const stateObj = hass.states[entityId];
         if (!stateObj) return initialValue;
-        
+
         if (domain === "switch") {
             return (stateObj.state === "on") as unknown as T;
         } else if (domain === "number") {
@@ -27,10 +27,10 @@ export const useHassEntity = <T>(hass: any, entityId: string, initialValue: T, d
     const setValue = (value: T) => {
         try {
             const valueToStore = value instanceof Function ? value(storedValue) : value;
-            
+
             // We set it locally first to make the UI feel fast and responsive
             setStoredValue(valueToStore);
-            
+
             // Then tell Home Assistant to update
             if (domain === "switch") {
                 hass.callService("switch", valueToStore ? "turn_on" : "turn_off", {
