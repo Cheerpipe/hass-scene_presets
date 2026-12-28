@@ -586,6 +586,11 @@ class ScenePresetsCard extends LitElement {
   private pick = (id: string): void => {
     if (this.lights.length) void this.apply(id);
   };
+  /** From "See all": the menu follows the preset, so going back shows it among its own. */
+  private pickFromAll(p: Preset): void {
+    if (this.lights.length && this.shown("category")) this.category = p.categoryId;
+    this.pick(p.id);
+  }
 
   private yaml(): string {
     const t = this.target;
@@ -936,7 +941,7 @@ class ScenePresetsCard extends LitElement {
         ${repeat(g.items, (p) => p.id, (p) => {
           const fav = this.favorites.includes(p.id);
           const on = p === this.active;
-          return html`<div class="tile ${on ? "on" : ""}"><button class="hit" aria-pressed=${on} @click=${() => this.pick(p.id)}><img src=${this.image(p)} alt="" loading="lazy" decoding="async" /><span class="cap cut">${p.name}</span><span class="bar">${this.bars(this.palette(p))}</span></button>
+          return html`<div class="tile ${on ? "on" : ""}"><button class="hit" aria-pressed=${on} @click=${() => this.pickFromAll(p)}><img src=${this.image(p)} alt="" loading="lazy" decoding="async" /><span class="cap cut">${p.name}</span><span class="bar">${this.bars(this.palette(p))}</span></button>
             <button class="rb fv" aria-pressed=${fav} aria-label=${t(fav ? "delFav" : "addFav", { name: p.name })} @click=${() => this.favorite(p.id)}><span>${icon(fav ? mdiStar : mdiStarOutline)}</span></button></div>`;
         })}</div></div>`)}
       ${groups.length ? nothing : html`<p class="sub" style="margin:24px 0">${t("nothing", { name: categories.at(-1)?.name ?? "" })}</p>`}`;
