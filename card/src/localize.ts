@@ -3,7 +3,7 @@ import type { HomeAssistant } from "./types.ts";
 const en = {
   scene: "Scene", off: "Off", offWith: "Off. Turns on with {name}", noScene: "No scene, {n} on",
   noSceneOne: "No scene, 1 on", allLights: "Back to the initial lights", own: "The values this card starts with are only its own. The Scene Presets panel shares the rest.",
-  noLights: "No lights chosen", changesEvery: "{name}, changes every {t}", masterOn: "Turn the scene on", masterOff: "Turn the scene off",
+  noLights: "No lights chosen", dynamicOn: "Dynamic scene running", elsewhere: "Dynamic scene on other lights", runs: "Changes every {t} on {where}", runsOther: "Changes every {t} on {where} not chosen", halt: "Stop", stopScene: "Stop {name}", masterOn: "Turn the scene on", masterOff: "Turn the scene off",
   favorites: "Favorites", category: "Preset category", all: "See all", back: "Back", search: "Search {n} presets",
   nothing: "No preset matches. Try a category, for example {name}.",
   addFav: "Add to favorites: {name}", delFav: "Remove from favorites: {name}", stop: "Stop changing the colors", play: "Change the colors automatically", mix: "Shuffle the colors between the lights",
@@ -16,13 +16,13 @@ const en = {
   order: "Colors when applying", inOrder: "In order", random: "Random", smooth: "Smooth", inOrderHelp: "Handed out in the order of the preset.", randomHelp: "Colors change lights each time you apply.", smoothHelp: "Random, without jumps between opposite colors.",
   offLights: "Turn on lights that are off too", allOn: "All of them are on now", someOn: "{a} of {b} are on now",
   reset: "Reset", copy: "Copy as action", copied: "Copied", notCopied: "Could not copy", shared: "The Scene Presets panel shares these settings.",
-  pickLights: "No lights chosen. Pick at least one in Lights.", offHint: "The lights are off. Tap a preset to turn them on.",
+  pickLights: "No lights chosen. Pick at least one in Lights.", offHint: "The chosen lights are off. Tap a preset to turn them on.",
   missing: "The Scene Presets integration does not answer. Check that it is installed and running.", retry: "Try again", targets: "Apply to", instant: "instant",
 };
 const es: typeof en = {
   scene: "Escena", off: "Apagada", offWith: "Apagada. Se enciende con {name}", noScene: "Sin escena, {n} encendidas",
   noSceneOne: "Sin escena, 1 encendida", allLights: "Volver a las luces iniciales", own: "Los valores precargados son solo de esta card. El resto también cambia en el panel Scene Presets.",
-  noLights: "Ninguna luz elegida", changesEvery: "{name}, cambia cada {t}", masterOn: "Encender la escena", masterOff: "Apagar la escena",
+  noLights: "Ninguna luz elegida", dynamicOn: "Escena dinámica en marcha", elsewhere: "Escena dinámica en otras luces", runs: "Cambia cada {t} en {where}", runsOther: "Cambia cada {t} en {where} sin elegir", halt: "Detener", stopScene: "Detener {name}", masterOn: "Encender la escena", masterOff: "Apagar la escena",
   favorites: "Favoritos", category: "Categoría de presets", all: "Ver todos", back: "Volver", search: "Buscar entre {n} presets",
   nothing: "Ningún preset coincide. Prueba con una categoría, por ejemplo {name}.",
   addFav: "Añadir a favoritos: {name}", delFav: "Quitar de favoritos: {name}", stop: "Detener el cambio de colores", play: "Cambiar los colores automáticamente", mix: "Mezclar los colores entre las luces",
@@ -35,7 +35,7 @@ const es: typeof en = {
   order: "Reparto de colores al aplicar", inOrder: "En orden", random: "Al azar", smooth: "Suave", inOrderHelp: "Se reparten en el orden del preset.", randomHelp: "Los colores cambian de luz cada vez que aplicas.", smoothHelp: "Al azar, sin saltos entre colores opuestos.",
   offLights: "Encender también las apagadas", allOn: "Ahora están todas encendidas", someOn: "Ahora hay {a} de {b} encendidas",
   reset: "Restablecer", copy: "Copiar como acción", copied: "Copiado", notCopied: "No se pudo copiar", shared: "Estos ajustes también cambian en el panel Scene Presets.",
-  pickLights: "No hay luces elegidas. Elige al menos una en Luces.", offHint: "Las luces están apagadas. Toca un preset para encenderlas.",
+  pickLights: "No hay luces elegidas. Elige al menos una en Luces.", offHint: "Las luces elegidas están apagadas. Toca un preset para encenderlas.",
   missing: "La integración Scene Presets no responde. Comprueba que esté instalada y en marcha.", retry: "Reintentar", targets: "Aplicar en", instant: "inmediato",
 };
 export type Text = keyof typeof en;

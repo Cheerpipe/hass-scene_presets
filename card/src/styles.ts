@@ -72,6 +72,10 @@ export const styles = css`
   @keyframes in { from { opacity: 0.2; } to { opacity: 1; } }
   .hint { min-height: 84px; border-radius: 12px; background: var(--sf); padding: 12px 16px; display: flex; align-items: center; gap: 14px; }
   .hint svg { color: var(--tx2); }
+  .run { min-height: 60px; border-radius: 12px; background: var(--sf); padding: 8px 8px 8px 14px; display: flex; align-items: center; gap: 12px; }
+  .run b { display: block; font-weight: 500; }
+  .run button { display: flex; align-items: center; gap: 6px; flex: none; height: 44px; padding: 0 14px 0 10px; border-radius: 12px; background: var(--sf2); font-weight: 500; }
+  .run svg { width: 20px; height: 20px; }
   .fan .hint { width: 100%; min-height: 100%; }
 
   .find { position: sticky; top: 0; z-index: 2; display: flex; align-items: center; gap: 4px; padding: 4px 0; background: var(--page); }

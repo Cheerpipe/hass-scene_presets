@@ -104,6 +104,8 @@ class ScenePresetsCard extends LitElement {
   private everyLight: string[] = [];
   private lit: string[] = [];
   private scene?: DynamicScene;
+  /** Every scene that changes by itself on lights this card offers, also on the ones that are not chosen. */
+  private running: DynamicScene[] = [];
   private active?: Preset;
   private poolCache?: { refs: unknown[]; pool: string[]; lights: string[] };
   private scopeCache?: { refs: unknown[]; ids: Set<string> };
@@ -320,6 +322,14 @@ class ScenePresetsCard extends LitElement {
   private lightsOf(scene: DynamicScene): string[] {
     return resolve(this._hass!, { entity_id: scene.parameters.light_entity_ids });
   }
+  /** The lights of a scene that this card offers. */
+  private reached(scene: DynamicScene): string[] {
+    return this.lightsOf(scene).filter((id) => this.everyPool.includes(id));
+  }
+  /** What the switch shows: off means that no scene is changing these lights. */
+  private get up(): boolean {
+    return !!this.lit.length || !!this.running.length;
+  }
   private sceneOf(ids: string[]): DynamicScene | undefined {
     let best: DynamicScene | undefined;
     let most = 0;
@@ -410,8 +420,9 @@ class ScenePresetsCard extends LitElement {
     this.lights = this.everyLight.filter(this.ready);
     this.lit = this.lights.filter(this.isOn);
     this.scene = this.sceneOf(this.lights);
+    this.running = this.scenes.filter((s) => this.reached(s).some(this.isOn));
     if (this.asked && Date.now() > this.asked.until) this.asked = undefined;
-    if (this.askedPower && (Date.now() > this.askedPower.until || this.askedPower.on === !!this.lit.length)) this.askedPower = undefined;
+    if (this.askedPower && (Date.now() > this.askedPower.until || this.askedPower.on === this.up)) this.askedPower = undefined;
     const id = this.asked?.preset ?? (this.lit.length ? (this.scene?.parameters.preset_id ?? this.shows(this.lights)) : undefined);
     this.active = id ? this.preset(id) : undefined;
   }
@@ -590,8 +601,8 @@ class ScenePresetsCard extends LitElement {
   }
 
   private async power(): Promise<void> {
-    if (!this.lights.length) return;
-    if (!this.lit.length) {
+    if (!this.lights.length && !this.running.length) return;
+    if (!this.up) {
       const id = this.readyPreset()?.id ?? this.favorites.find((f) => this.preset(f)) ?? this.list()[0]?.id;
       if (id) await this.apply(id, { on: true });
       return;
@@ -605,11 +616,15 @@ class ScenePresetsCard extends LitElement {
     this.asked = undefined;
     this.askedPower = { on: false, until: now + 6000 };
     this.wakeAt(now + 6000);
+    // Also the scenes on lights that are not chosen: nothing keeps running behind a switch that is off.
+    const lights = [...new Set([...this.lights, ...this.running.flatMap((s) => this.reached(s)).filter(this.ready)])];
+    const pool = this.everyPool;
     this.requestUpdate();
-    const lights = this.lights;
     try {
+      // One that started a moment ago may not be here yet.
+      this.scenes = await loadScenes(this._hass!).catch(() => this.scenes);
       // First the scene: if not, it could color a light that is turning off.
-      await this.stopScenes(lights);
+      await this.stopScenes(pool);
       await this.call("light", "turn_off", { entity_id: lights });
     } catch {
       this.askedPower = undefined;
@@ -633,6 +648,15 @@ class ScenePresetsCard extends LitElement {
       await this.refresh();
     }
     await saved.catch(() => undefined);
+  }
+
+  /** Its lights stay on, with the colors they have. */
+  private async stop(scene: DynamicScene): Promise<void> {
+    if (scene === this.scene) return this.setMoving(false);
+    this.scenes = this.scenes.filter((s) => s !== scene);
+    this.requestUpdate();
+    await this.call("scene_presets", "stop_dynamic_scene", { id: scene.id }).catch(() => undefined);
+    await this.refresh();
   }
 
   /** A running scene takes its values when it starts, so changing one starts it again. */
@@ -781,17 +805,21 @@ class ScenePresetsCard extends LitElement {
   }
 
   private renderMain(t: ReturnType<typeof localize>): TemplateResult {
-    const on = this.askedPower?.on ?? !!this.lit.length;
+    const on = this.askedPower?.on ?? this.up;
+    // The chosen lights may be off while a scene runs on others.
+    const lit = this.askedPower?.on ?? (!!this.lit.length || !!this.asked);
     const last = this.readyPreset();
-    const status = !this.lights.length
+    const status = !this.lights.length && !this.running.length
       ? t(this.everyLight.length ? "noAnswer" : "noLights")
       : !on
         ? last ? t("offWith", { name: last.name }) : t("off")
-        : !this.active
-          ? t(this.lit.length === 1 ? "noSceneOne" : "noScene", { n: this.lit.length })
-          : this.scene || (this.asked && this.moving)
-            ? t("changesEvery", { name: this.active.name, t: this.secs(t, this.every) })
-            : this.active.name;
+        : !lit
+          ? t("elsewhere")
+          : !this.active
+            ? t(this.lit.length === 1 ? "noSceneOne" : "noScene", { n: this.lit.length })
+            : this.scene || (this.asked && this.moving)
+              ? t("dynamicOn")
+              : this.active.name;
     const wider = this.scene ? this.lightsOf(this.scene).filter((id) => !this.everyPool.includes(id)).length : 0;
     const tabs = (["lights", "settings"] as const).filter((x) => this.shown(x));
     const tab = tabs.includes(this.tab) ? this.tab : tabs[0];
@@ -799,8 +827,9 @@ class ScenePresetsCard extends LitElement {
     return html`
       ${this.shown("power") ? html`<div class="row">
         <div class="grow"><h2 class="cut">${this.config!.title || t("scene")}</h2><div class="sub cut" aria-live="polite">${this.data ? status : "\u00a0"}</div></div>
-        <button class="sw" role="switch" aria-checked=${on} aria-label=${t(on ? "masterOff" : "masterOn")} ?disabled=${!this.data || !this.lights.length} @click=${() => void this.power()}></button>
+        <button class="sw" role="switch" aria-checked=${on} aria-label=${t(on ? "masterOff" : "masterOn")} ?disabled=${!this.data || (!this.lights.length && !this.running.length)} @click=${() => void this.power()}></button>
       </div>` : nothing}
+      ${on && this.data ? this.running.map((s) => this.renderRunning(t, s)) : nothing}
       ${this.shown("category") || browse ? html`<div class="row">
         ${this.shown("category") ? html`<span class="sel"><select aria-label=${t("category")} @change=${(e: Event) => {
           this.goTo((e.target as HTMLSelectElement).value);
@@ -812,12 +841,27 @@ class ScenePresetsCard extends LitElement {
       </div>` : nothing}
       ${this.renderFan(t)}
       ${wider ? html`<div class="sub">${t("wider", { n: wider })}</div>` : nothing}
-      ${on || !this.data
+      ${lit || !this.data
         ? this.shown("brightness") ? this.renderBrightness(t) : nothing
         : html`<div class="hint">${icon(mdiLightbulbOffOutline)}<span>${t(this.lights.length ? "offHint" : this.everyLight.length ? "noAnswerHint" : "pickLights")}</span></div>`}
       ${tabs.length > 1 ? this.renderTabs(t) : nothing}
       ${tab === "lights" ? this.renderLights(t) : tab ? this.renderSettings(t) : nothing}
     `;
+  }
+
+  /** A scene that changes by itself, with its stop. */
+  private renderRunning(t: ReturnType<typeof localize>, s: DynamicScene): TemplateResult {
+    const p = this.preset(s.parameters.preset_id);
+    const name = p?.name ?? t("scene");
+    const own = s === this.scene;
+    const lights = this.reached(s).filter(this.isOn);
+    const where = lights.length === 1 ? t("oneLight") : t("nLights", { n: lights.length });
+    const every = this.secs(t, own ? this.every : s.interval);
+    return html`<div class="run" role="group" aria-label=${name}>
+      <span class="dots">${this.bars(p ? this.palette(p).slice(0, 3) : [])}</span>
+      <div class="grow"><b class="cut">${name}</b><div class="sub">${t(own ? "runs" : "runsOther", { t: every, where })}</div></div>
+      <button aria-label=${t("stopScene", { name })} title=${t("stop")} @click=${() => void this.stop(s)}>${icon(mdiStop)}${t("halt")}</button>
+    </div>`;
   }
 
   private renderFan(t: ReturnType<typeof localize>): TemplateResult {

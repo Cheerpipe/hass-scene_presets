@@ -31,15 +31,11 @@ export const loadPresets = (hass: HomeAssistant): Promise<PresetData> => {
   return presets;
 };
 
-let running: Promise<DynamicScene[]> | undefined;
-/** Running scenes. Cards that ask at the same time share one request. */
-export const loadScenes = (hass: HomeAssistant): Promise<DynamicScene[]> => {
-  running ??= hass
+/** Running scenes. Always a new request: one already on its way may not know about the last change. */
+export const loadScenes = (hass: HomeAssistant): Promise<DynamicScene[]> =>
+  hass
     .callWS<{ dynamic_scenes: DynamicScene[] }>({ type: "scene_presets/get_dynamic_scenes" })
-    .then((r) => r.dynamic_scenes)
-    .finally(() => (running = undefined));
-  return running;
-};
+    .then((r) => r.dynamic_scenes);
 
 export const readFavorites = (): string[] => {
   try {

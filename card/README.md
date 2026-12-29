@@ -13,7 +13,10 @@ such as [More-Info Popup Card](https://github.com/Cheerpipe/ha-more-info-popup-c
 - It opens with **what is on now**: the preset, its lights, brightness and times.
 - All the presets are in **one line**: your favorites, and then every category after its name. The menu jumps to a
   category, and follows you while you scroll.
-- One **switch** turns the scene off, and on again with the last preset.
+- One **switch** turns the scene off, and on again with the last preset. While it is off, no dynamic scene runs on the
+  lights of the card: it also stops, and turns off, the ones on lights that are not chosen.
+- Every **dynamic scene** that is running on those lights has its own row with a **Stop**. Its lights stay on, with the
+  colors they have.
 - Every light with **its own icon and color**. Tap one to leave it out.
 - Only the **lights that answer**: one that is `unavailable` or `unknown` is not shown and gets no scene, and it comes
   back by itself. So `available` can have every light of a room, also the ones without power now.
