@@ -46,7 +46,7 @@ export const styles = css`
   .sel svg { position: absolute; right: 10px; pointer-events: none; }
   .sel option { color: var(--tx); background: var(--card-background-color); }
 
-  .fan { --closed: 44px; --open: 164px; --name: 20px; display: flex; gap: 6px; height: 200px; overflow-x: auto; overflow-y: hidden; overscroll-behavior-x: contain; border-radius: 12px; }
+  .fan { --closed: 44px; --open: 164px; --name: 20px; display: flex; gap: 6px; height: 200px; overflow-x: auto; overflow-y: hidden; overscroll-behavior-x: contain; touch-action: pan-y pinch-zoom; border-radius: 12px; }
   .it { position: relative; flex: 0 0 var(--closed); height: 200px; border-radius: 12px; overflow: hidden; background: var(--sf); }
   .it.on { flex-basis: var(--open); }
   .sec { flex: 0 0 var(--name); height: 200px; display: flex; align-items: center; justify-content: flex-end; writing-mode: vertical-rl; transform: rotate(180deg); font-size: 12px; line-height: var(--name); font-weight: 500; color: var(--tx2); gap: 8px; }

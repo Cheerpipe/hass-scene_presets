@@ -79,6 +79,7 @@ export interface CardConfig {
   targets?: Target;
   available?: Target;
   search?: SearchKind[] | false;
+  add_lights?: boolean;
   settings?: {
     preset?: string;
     brightness_pct?: number;

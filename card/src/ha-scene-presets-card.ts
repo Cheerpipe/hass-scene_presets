@@ -14,6 +14,7 @@ import { ACTIVE, DEFAULTS, ENTITIES, SENSOR, Settings, type Setting } from "./se
 import { ASSETS, changeFavorites, loadFavorites, loadPresets, loadScenes, readFavorites, readLast, writeFavorites, writeLast, type Last } from "./store.ts";
 import { measure, nearest, reading, shift, toEntries, type Entry, type Sizes, type Strip } from "./strip.ts";
 import { styles } from "./styles.ts";
+import { Swipe } from "./swipe.ts";
 import { answers, isEmpty, KEYS, list, resolve, toggleLight } from "./targets.ts";
 import type { ActiveScene, CardConfig, DynamicScene, HassEntity, HomeAssistant, Preset, PresetData, Target, TargetIds } from "./types.ts";
 
@@ -118,6 +119,7 @@ class ScenePresetsCard extends LitElement {
   /** The card is moving the line of presets. */
   private steering = false;
   private steerTimer?: ReturnType<typeof setTimeout>;
+  private swipe = new Swipe();
 
   // ---- Home Assistant
   setConfig(config: CardConfig): void {
@@ -163,6 +165,7 @@ class ScenePresetsCard extends LitElement {
   override disconnectedCallback(): void {
     super.disconnectedCallback();
     document.removeEventListener("visibilitychange", this.onVisible);
+    this.swipe.stop();
     // A change made right before closing is still sent.
     if (this.restartTimer) this.restartNow();
     this.session++;
@@ -180,7 +183,7 @@ class ScenePresetsCard extends LitElement {
   private groups(): string[] {
     return [...list(this.target.entity_id), ...list(this.context.available?.entity_id)];
   }
-  /** The only lights the card offers, or undefined for all of them. */
+  /** The lights the card offers, or undefined for all of them. With `add_lights`, the search can add others. */
   private scope(): Set<string> | undefined {
     const hass = this._hass!;
     const { available } = this.context;
@@ -198,7 +201,7 @@ class ScenePresetsCard extends LitElement {
   }
   /** What the search of Home Assistant can offer. */
   private entityFilter(): (s: HassEntity) => boolean {
-    const ids = this.scope();
+    const ids = this.context.more ? undefined : this.scope();
     const out = this.everyPool.filter((id) => !this.ready(id)).join();
     if (!this.filterCache || this.filterCache.ids !== ids || this.filterCache.out !== out)
       this.filterCache = {
@@ -316,7 +319,17 @@ class ScenePresetsCard extends LitElement {
   private included(target: Target): string[] {
     const cut = new Set(resolve(this._hass!, target.exclude));
     const scope = this.scope();
-    return resolve(this._hass!, target).filter((id) => !cut.has(id) && (!scope || scope.has(id)));
+    const fits = (id: string) => !scope || scope.has(id) || (!!this.context.more && this.addable(target, id));
+    return resolve(this._hass!, target).filter((id) => !cut.has(id) && fits(id));
+  }
+  /** The lights of the card, and then the ones added to them. One that is tapped to leave it out is still here. */
+  private offered(scope: Set<string>): string[] {
+    if (!this.context.more) return [...scope];
+    return [...new Set([...scope, ...resolve(this._hass!, this.target).filter((id) => this.addable(this.target, id))])];
+  }
+  /** One the card leaves out on purpose only comes in by its own name, not with its area or its group. */
+  private addable(target: Target, id: string): boolean {
+    return list(target.entity_id).includes(id) || !resolve(this._hass!, this.context.available?.exclude).includes(id);
   }
   /** The integration takes some groups for one light: here they are their lights. */
   private lightsOf(scene: DynamicScene): string[] {
@@ -411,7 +424,7 @@ class ScenePresetsCard extends LitElement {
     const groups = list(this.target.entity_id).map((id) => hass.states[id]);
     const refs = [this.target, scope, hass.entities, hass.devices, hass.areas, ...groups];
     if (!this.poolCache || refs.length !== this.poolCache.refs.length || refs.some((r, i) => r !== this.poolCache!.refs[i])) {
-      const pool = scope ? [...scope] : resolve(hass, this.target);
+      const pool = scope ? this.offered(scope) : resolve(hass, this.target);
       this.poolCache = { refs, pool, lights: this.included(this.target) };
     }
     this.everyPool = this.poolCache.pool;
@@ -513,6 +526,7 @@ class ScenePresetsCard extends LitElement {
     const x = Math.max(0, strip.at[i]! - (strip.entries[i]!.first ? 0 : PEEK));
     const far = Math.abs(x - fan.scrollLeft) > 1500;
     this.steer();
+    this.swipe.stop();
     fan.scrollTo({ left: x, behavior: now || far || calm() ? "instant" : "smooth" });
   }
   private goTo(category: string): void {
@@ -530,8 +544,10 @@ class ScenePresetsCard extends LitElement {
     if (this.steering) this.steer();
     else this.readCategory();
   };
-  private onTouch = (): void => {
+  private onTouch = (e: Event): void => {
     this.steering = false;
+    if (e.type === "touchstart") this.swipe.start(e as TouchEvent);
+    else if (e.type === "wheel") this.swipe.stop();
   };
   private readCategory(): void {
     const { fan, strip } = this;
@@ -868,7 +884,8 @@ class ScenePresetsCard extends LitElement {
     const active = this.active;
     this.entries = this.data ? toEntries(this.sections()) : [];
     const name = (id: string) => (id === FAVORITES ? t("favorites") : this.data!.categories.find((c) => c.id === id)?.name);
-    return html`<div class="fan hs" @scroll=${this.onScroll} @wheel=${this.onTouch} @touchstart=${this.onTouch} @pointerdown=${this.onTouch}>${repeat(this.entries, (e) => e.key, (e) => {
+    return html`<div class="fan hs" @scroll=${this.onScroll} @wheel=${this.onTouch} @touchstart=${this.onTouch} @pointerdown=${this.onTouch}
+      @touchmove=${this.swipe.move} @touchend=${this.swipe.end} @touchcancel=${this.swipe.end}>${repeat(this.entries, (e) => e.key, (e) => {
       const p = this.preset(e.preset)!;
       const label = e.first && e.section ? html`<div class="sec" aria-hidden="true"><span class="cut">${name(e.section)}</span></div>` : nothing;
       if (p !== active)
@@ -998,7 +1015,7 @@ class ScenePresetsCard extends LitElement {
           })}</div>
           ${out || this.pool.length > 1 ? html`<div class="sub">${t(!out ? "leave" : out === 1 ? "outOne" : "outMany", { n: out })}</div>` : nothing}`
         : nothing}
-      ${this.shown("picker") && this.context.search.length ? html`<div class="native">${this.picker
+      ${(this.shown("picker") || this.context.more) && this.context.search.length ? html`<div class="native">${this.picker
         ? html`<ha-target-picker .value=${this.target} .entityFilter=${this.entityFilter()} .deviceFilter=${ANY_DEVICE} allow-exclude aria-label=${t("targets")}
             @value-changed=${(e: CustomEvent<{ value?: Target }>) => {
               e.stopPropagation();
@@ -1064,14 +1081,15 @@ class ScenePresetsCard extends LitElement {
     const smart = shuffle && this.value<boolean>("smart");
     const order = (name: string, on: boolean, s: boolean, m: boolean) =>
       html`<button aria-pressed=${on} @click=${() => this.setOrder(s, m)}>${name}</button>`;
+    // As in the panel: a scene that changes by itself has its times, and one that stays still its order and fade.
     return html`<div class="col" role="tabpanel" aria-labelledby="t-settings">
-      ${this.shown("fade") ? this.renderTime(t, "fade", t("tFade"), this.fade, STEPS) : nothing}
       ${!this.shown("auto") ? nothing : this.toggle(t("auto"), t(this.moving ? "autoOn" : "autoOff"), this.moving, () => void this.setMoving(!this.moving))}
-      ${!this.shown("interval") ? nothing : this.renderTime(t, "every", t("tEvery"), this.every, STEPS.filter((x) => x >= MIN_EVERY))}
-      ${!this.shown("transition") ? nothing : this.renderTime(t, "mix", t("tMix"), Math.min(this.mix, every), [...STEPS.filter((x) => x < every), every])}
-      ${!this.shown("order") ? nothing : html`<div><div class="row">${t("order")}</div>
+      ${!this.moving || !this.shown("interval") ? nothing : this.renderTime(t, "every", t("tEvery"), this.every, STEPS.filter((x) => x >= MIN_EVERY))}
+      ${!this.moving || !this.shown("transition") ? nothing : this.renderTime(t, "mix", t("tMix"), Math.min(this.mix, every), [...STEPS.filter((x) => x < every), every])}
+      ${this.moving || !this.shown("order") ? nothing : html`<div><div class="row">${t("order")}</div>
         <div class="seg">${order(t("inOrder"), !shuffle, false, false)}${order(t("random"), shuffle && !smart, true, false)}${order(t("smooth"), smart, true, true)}</div>
         <div class="sub">${t(!shuffle ? "inOrderHelp" : smart ? "smoothHelp" : "randomHelp")}</div></div>`}
+      ${this.moving || !this.shown("fade") ? nothing : this.renderTime(t, "fade", t("tFade"), this.fade, STEPS)}
       <div><div class="row" style="margin:0 -12px">${!this.shown("reset") ? html`<span></span>` : html`<button class="tb" @click=${() => {
         // The values the card starts with, and the integration's for the rest.
         const { dynamic: _keep, ...rest } = DEFAULTS;

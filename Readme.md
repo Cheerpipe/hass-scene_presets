@@ -10,16 +10,51 @@ Everything has been implemented entirely inside this custom_component, meaning t
 No vendor restrictions. No need for special bridges.
 And, most importantly, no account required :-)
 
-## Screenshots
+This is a fork of [Hypfer/hass-scene_presets](https://github.com/Hypfer/hass-scene_presets), based on its version 2.5.0.
+It keeps everything the original does, its presets, panel and services, and adds a card for your dashboards and popups,
+settings and scenes as Home Assistant entities, and dynamic scenes that take back the lights that return.
 
-![ui.png](./img/ui.png)
+<div align="center">
+    <img src="img/card-dynamic.jpg" width="32%" alt="The card with a dynamic scene running, its lights and brightness">
+    <img src="img/card-settings.jpg" width="32%" alt="The settings of the card, with shuffle and smart shuffle">
+    <img src="img/card-browse.jpg" width="32%" alt="All the presets, with search and favorites">
+</div>
 
-![service.png](./img/service.png)
+## What it adds to the original
+
+| | Original | This fork |
+| --- | --- | --- |
+| **Where you use it** | Its panel in the sidebar | The panel, and a [card](./card/README.md) with a visual editor for any dashboard or popup |
+| **What is on now** | The dynamic scenes, in the panel | Also the presets applied once, in the card and in `sensor.scene_presets_active_scene` |
+| **Settings** | Stored in each browser | Switches and numbers of Home Assistant: the same in every device, and ready for automations |
+| **Favorites** | Stored in each browser | Stored in Home Assistant, for every browser and user |
+| **Lights that are off** | Always turned on | You choose if a preset turns them on, with `turn_on_off_lights` |
+| **A light that loses its power or network** | Stays out for the rest of the dynamic scene | Takes the dynamic scene again as soon as it is back |
+| **Groups** | Light groups | Also the ones of [Relative Light Group](https://github.com/Cheerpipe/ha-relative-light-group) |
+
+### The card
+
+- All the presets in one line you swipe with a finger, by category and with your favorites first.
+- A switch for the scene, and a row with a **Stop** for every dynamic scene that is running.
+- Each light with its own icon and color: tap one to leave it out.
+- Brightness, times, shuffle and smart shuffle, as in the panel.
+- It can be limited to a room or to some lights, and still let you [add others](./card/README.md#options) when you need them.
+- English and Spanish.
+
+| In a popup, for one room | Visual editor |
+| --- | --- |
+| ![The card in a popup](./card/docs/card.jpg) | ![The visual editor of the card](./card/docs/editor.jpg) |
+
+### The panel and the services
+
+![The panel in the sidebar](./img/ui.png)
+
+![A service call](./img/service.png)
 
 
 ## Installation
 
-1. Add the repository as a custom repository of type `integration` in HACS: https://hacs.xyz/docs/faq/custom_repositories/
+1. Add `https://github.com/Cheerpipe/hass-scene_presets` as a custom repository of type `integration` in HACS: https://hacs.xyz/docs/faq/custom_repositories/
 2. Restart Home Assistant
 3. Navigate to Settings > Devices & Services
 4. Click Add integration
@@ -50,6 +85,8 @@ In normal mode, you have the following options:
 - Smart Shuffle - Attempt to create smooth color transitions when shuffling. See [the docs](./docs/Smart%20Shuffle.md) for more info
 - Custom brightness - Override the brightness specified in the preset
 - Custom transition - Default transition time in normal mode is 1s
+
+In both modes, `Turn On Off Lights` tells if the lights that are off are turned on too.
 
 #### Dynamic Scenes
 
@@ -124,3 +161,7 @@ Check out the [./docs/](./docs) folder.
 
 Check out the [assets](./custom_components/scene_presets/assets/Readme.md) folder for a list with all presets available.
 All of them have been manually extracted in a clean-room way by setting a group of lights to a scene and then noting the different x,y values + its name.
+
+## Credits
+
+The integration, its panel and its presets are the work of [Sören Beye (Hypfer)](https://github.com/Hypfer/hass-scene_presets).

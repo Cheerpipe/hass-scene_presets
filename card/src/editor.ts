@@ -1,7 +1,7 @@
 import { mdiEye, mdiLightbulbGroup, mdiTextShort, mdiTune } from "@mdi/js";
 import { css, html, LitElement, nothing, type TemplateResult } from "lit";
 import { validate } from "./config.ts";
-import { fromForm, GROUPS, offered, presetsOf, toForm, type FormData, type Scope } from "./editor-form.ts";
+import { canAdd, fromForm, GROUPS, offered, presetsOf, toForm, usualSearch, type FormData, type Scope } from "./editor-form.ts";
 import { editorTexts } from "./editor-texts.ts";
 import { ENTITIES } from "./settings.ts";
 import { loadPresets } from "./store.ts";
@@ -104,6 +104,7 @@ export class ScenePresetsCardEditor extends LitElement {
             name: "selection", type: "expandable", flatten: true, iconPath: mdiLightbulbGroup,
             schema: [
               ...(form.scope === "popup" ? [] : [{ name: "targets", selector: LIGHTS }]),
+              ...(canAdd(form.scope) && form.show_card.includes("lights") ? [{ name: "add_lights", selector: { boolean: {} } }] : []),
               ...(form.show_card.includes("lights") && form.show_lights.includes("picker")
                 ? [{ name: "search", selector: checks(["entity", "device", "area", "label"], "kind") }]
                 : []),
@@ -182,6 +183,7 @@ export class ScenePresetsCardEditor extends LitElement {
         return now("mix", " s");
       case "settings":
       case "targets":
+      case "add_lights":
       case "categories":
       case "preset":
       case "search":
@@ -195,10 +197,13 @@ export class ScenePresetsCardEditor extends LitElement {
     ev.stopPropagation();
     const form = { ...ev.detail.value, settings: { ...ev.detail.value.settings } };
     const before = toForm(this.hass!, this.config!, this.data, this.scope);
-    if (form.scope !== before.scope) {
+    // Without the picker nothing can be added, and adding needs the picker.
+    if (form.add_lights && before.add_lights && (!form.show_lights.includes("picker") || !form.search.length)) form.add_lights = false;
+    if (form.add_lights && !form.show_lights.includes("picker")) form.show_lights = [...form.show_lights, "picker"];
+    if (form.scope !== before.scope || form.add_lights !== before.add_lights) {
       // What the search offers follows the kind of card until it is changed by hand.
-      const usual = (x: Scope) => (x === "area" ? ["entity", "label"] : ["entity", "device", "area", "label"]);
-      if (before.search.join() === usual(before.scope).join()) form.search = usual(form.scope) as FormData["search"];
+      const [was, now] = [before, form].map((f) => usualSearch(f.scope, f.add_lights));
+      if (before.search.join() === was!.join() || (form.add_lights && !form.search.length)) form.search = [...now!];
       // "Chosen lights" starts from the areas there were, to add to them or take from them.
       if (form.scope === "custom" && !form.available && before.scope === "area" && before.area.length) form.available = { area_id: before.area };
     }

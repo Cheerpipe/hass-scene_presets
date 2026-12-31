@@ -21,7 +21,7 @@ such as [More-Info Popup Card](https://github.com/Cheerpipe/ha-more-info-popup-c
 - Only the **lights that answer**: one that is `unavailable` or `unknown` is not shown and gets no scene, and it comes
   back by itself. So `available` can have every light of a room, also the ones without power now.
 - The **target picker of Home Assistant** chooses lights, devices, areas and labels.
-- It can be limited to a room, start with its own values, and hide what you do not need.
+- It can be limited to a room, and still let you add other lights with the picker. It can start with its own values, and hide what you do not need.
 - English and Spanish.
 
 It is part of the integration: with Scene Presets installed, `custom:scene-presets-card` is already there.
@@ -39,6 +39,16 @@ type: custom:scene-presets-card
 # One room: its lights are chosen, and the picker only offers its lights and labels.
 type: custom:scene-presets-card
 area: Living room
+```
+
+```yaml
+# Some lights, and the picker to add any other of the home.
+type: custom:scene-presets-card
+available:
+  entity_id: light.living_room_all
+targets:
+  entity_id: light.living_room
+add_lights: true
 ```
 
 ```yaml
@@ -71,6 +81,7 @@ All of them are in the visual editor, except `plain`.
 | `available` | The only lights that can be chosen, with the same keys. Without it, the whole home. |
 | `entity` | A light or a group, instead of `targets`. In More-Info Popup Card it can be `entity: this`. |
 | `search` | What the picker offers: `entity`, `device`, `area` (and floors), `label`. `false` removes it. |
+| `add_lights` | `true` shows the picker with every light of the home in a card limited by `area` or `available`, to add others to its own. It wins over `search: false` and over `picker` in `hide`; a list in `search` still says what it offers. |
 | `settings` | Values it starts with: `preset`, `brightness_pct`, `fade`, `dynamic`, `interval`, `transition`, `shuffle`, `smart_shuffle`, `turn_on_off_lights`. |
 | `hide` | Hidden parts: `power`, `category`, `browse`, `brightness`, `lights`, `picker`, `off_lights`, `settings`, `fade`, `auto`, `interval`, `transition`, `order`, `reset`, `copy`. |
 | `categories` | The only preset categories it shows. |

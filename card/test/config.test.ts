@@ -28,6 +28,14 @@ test("available lights are chosen unless targets says which", () => {
   assert.deepEqual(card({ available, targets: { entity_id: "light.a" } }).start, { entity_id: "light.a" });
   assert.deepEqual(card({ area: "x1", search: false }).search, []);
 });
+test("add_lights: the search offers the whole home to a card with its own lights", () => {
+  const all = ["entity", "device", "area", "label"];
+  assert.deepEqual(card({ area: "x1", add_lights: true }), { start: { area_id: ["x1"] }, available: { area_id: ["x1"] }, more: true, search: all });
+  assert.deepEqual(card({ available: { entity_id: ["light.a"] }, search: false, add_lights: true }).search, all);
+  assert.deepEqual(card({ area: "x1", search: ["entity"], add_lights: true }).search, ["entity"]);
+  assert.deepEqual(card({ add_lights: true }), card({}));
+  assert.throws(() => validate({ type: "x", add_lights: "yes" as never }), /add_lights/);
+});
 test("preloaded values", () => {
   assert.deepEqual(preload(undefined), {});
   assert.deepEqual(preload({ brightness_pct: 60, fade: 2, dynamic: true, interval: 999, transition: 30, smart_shuffle: true }), {

@@ -18,6 +18,7 @@ export interface FormData {
   area: string[];
   available?: Target;
   targets?: Target;
+  add_lights: boolean;
   search: SearchKind[];
   title?: string;
   color?: string;
@@ -57,6 +58,7 @@ export const toForm = (hass: HomeAssistant, config: CardConfig, data?: PresetDat
     area: now === "area" || list(config.area).length ? list(context(hass, { type: "", area: config.area ?? [] }).start.area_id) : [],
     ...(config.available ? { available: config.available } : {}),
     ...(targets ? { targets } : {}),
+    add_lights: !!ctx.more,
     search: ctx.search,
     ...(config.title !== undefined ? { title: config.title } : {}),
     ...(config.color !== undefined ? { color: config.color } : {}),
@@ -64,7 +66,8 @@ export const toForm = (hass: HomeAssistant, config: CardConfig, data?: PresetDat
     ...(config.category ? { category: find(data?.categories, config.category)?.id ?? config.category } : {}),
     categories: list(config.categories).map((c) => find(data?.categories, c)?.id ?? c),
     show_card: shown(CARD_PARTS),
-    show_lights: shown(LIGHT_PARTS),
+    // The picker is what adds them.
+    show_lights: LIGHT_PARTS.filter((p) => !hidden.includes(p) || (p === "picker" && ctx.more)),
     show_settings: shown(SETTING_PARTS),
     settings: {
       ...(s.preset ? { preset: find(data?.presets, s.preset)?.id ?? s.preset } : {}),
@@ -86,9 +89,14 @@ const readable = <T extends { id: string; name: string }>(all: T[] | undefined, 
 };
 
 const ORDER = [
-  "type", "title", "color", "area", "entity", "available", "targets", "search", "settings", "categories", "category", "tab", "hide", "plain",
+  "type", "title", "color", "area", "entity", "available", "targets", "add_lights", "search", "settings", "categories", "category", "tab", "hide", "plain",
 ];
 const same = (a: readonly string[], b: readonly string[]) => a.length === b.length && a.every((x) => b.includes(x));
+
+/** Only a card with its own lights can add others to them. */
+export const canAdd = (scope: Scope): boolean => scope === "area" || scope === "custom";
+/** What the search offers when nobody says it. */
+export const usualSearch = (scope: Scope, more: boolean): SearchKind[] => (scope === "area" && !more ? ["entity", "label"] : KINDS);
 
 /** Only what differs from the defaults is written, and what the form does not know is kept. */
 export const fromForm = (config: CardConfig, form: FormData, data?: PresetData): CardConfig => {
@@ -110,7 +118,9 @@ export const fromForm = (config: CardConfig, form: FormData, data?: PresetData):
     put("targets", kept ? undefined : target);
   }
   const kinds = KINDS.filter((k) => form.search.includes(k));
-  const usual = scope === "area" ? ["entity", "label"] : KINDS;
+  const more = canAdd(scope) && form.add_lights;
+  put("add_lights", more ? true : undefined);
+  const usual = usualSearch(scope, more);
   put("search", same(kinds, usual) ? undefined : kinds);
   if (!kinds.length) out.search = false;
   put("title", form.title);

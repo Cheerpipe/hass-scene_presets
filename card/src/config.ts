@@ -25,6 +25,8 @@ export interface Context {
   start: Target;
   /** The only lights that can be chosen, or undefined for the whole home. */
   available?: Target;
+  /** The search can add lights that are not among the available ones. */
+  more?: boolean;
   /** What the search offers. Empty: no search. */
   search: SearchKind[];
 }
@@ -32,10 +34,14 @@ export const context = (hass: HomeAssistant, config: CardConfig): Context => {
   const area: TargetIds | undefined = list(config.area).length ? { area_id: areaIds(hass, config.area) } : undefined;
   const available = isEmpty(config.available) ? area : config.available;
   const start = config.targets ?? (config.entity ? { entity_id: [config.entity] } : (area ?? available ?? {}));
-  const search = config.search === false ? [] : config.search ? list(config.search as string[]) : area ? ["entity", "label"] : KINDS;
+  // Without limits, the search offers every light anyway.
+  const more = !!config.add_lights && !!available;
+  const asked = list((config.search || []) as string[]);
+  const search = asked.length ? asked : more ? KINDS : config.search !== undefined ? [] : area ? ["entity", "label"] : KINDS;
   return {
     start: structuredClone(start),
     ...(available ? { available: structuredClone(available) } : {}),
+    ...(more ? { more } : {}),
     search: KINDS.filter((k) => search.includes(k)),
   };
 };
@@ -71,6 +77,7 @@ export const validate = (config: CardConfig): void => {
     const v = config[k] as unknown;
     if (v !== undefined && v !== null && (typeof v !== "object" || Array.isArray(v))) throw new Error(`${k} must be a map`);
   };
+  if (config.add_lights !== undefined && typeof config.add_lights !== "boolean") throw new Error("add_lights must be true or false");
   obj("targets");
   obj("available");
   obj("settings");
